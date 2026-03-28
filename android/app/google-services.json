@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "146445184703",
+    "project_id": "myapptest-1cbbd",
+    "storage_bucket": "myapptest-1cbbd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:146445184703:android:31b981eb041de5753ae00a",
+        "android_client_info": {
+          "package_name": "com.example.maalem"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDmvtjxP5Ak2x7md_I-NmBFvuqgfF5cgmA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
