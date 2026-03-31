@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:maalem/core/widgets/main_scaffold.dart';
 import 'package:maalem/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:maalem/features/workers/presentation/workers_screen.dart';
+import 'package:maalem/features/workers/presentation/worker_profile_screen.dart';
 import 'package:maalem/features/chantiers/presentation/chantiers_screen.dart';
 import 'package:maalem/features/chantiers/presentation/chantier_details_screen.dart';
 import 'package:maalem/features/tracking/presentation/daily_tracking_screen.dart';
@@ -20,6 +21,46 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
   navigatorKey: rootNavigatorKey,
   initialLocation: '/',
   routes: [
+    // Detail screens pushed to ROOT (to hide bottom bar)
+    GoRoute(
+      path: '/chantier/:id',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => ChantierDetailsScreen(
+        workshopId: state.pathParameters['id']!,
+      ),
+    ),
+    GoRoute(
+      path: '/worker/profile',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) {
+        final extras = state.extra as Map<String, dynamic>?;
+        return WorkerProfileScreen(
+          worker: extras?['worker'],
+          avatarColor: extras?['avatarColor'] ?? Colors.blue,
+        );
+      },
+    ),
+    GoRoute(
+      path: '/tracking/:chantierId/daily',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => DailyTrackingScreen(
+        workshopId: state.pathParameters['chantierId']!,
+        date: state.uri.queryParameters['date'] ?? DateTime.now().toIso8601String().split('T')[0],
+      ),
+    ),
+    GoRoute(
+      path: '/tracking/ledger',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const WeeklyLedgerScreen(),
+    ),
+    GoRoute(
+      path: '/tracking/:chantierId/payout',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => PayoutScreen(
+        workshopId: state.pathParameters['chantierId']!,
+      ),
+    ),
+
     ShellRoute(
       navigatorKey: shellNavigatorKey,
       builder: (context, state, child) => MainScaffold(child: child),
@@ -47,29 +88,6 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(
           path: '/reports',
           pageBuilder: (context, state) => const NoTransitionPage(child: ReportsScreen()),
-        ),
-        GoRoute(
-          path: '/chantier/:id',
-          builder: (context, state) => ChantierDetailsScreen(
-            workshopId: state.pathParameters['id']!,
-          ),
-        ),
-        GoRoute(
-          path: '/tracking/:chantierId/daily',
-          builder: (context, state) => DailyTrackingScreen(
-            workshopId: state.pathParameters['chantierId']!,
-            date: state.uri.queryParameters['date'] ?? DateTime.now().toIso8601String().split('T')[0],
-          ),
-        ),
-        GoRoute(
-          path: '/tracking/ledger',
-          builder: (context, state) => const WeeklyLedgerScreen(),
-        ),
-        GoRoute(
-          path: '/tracking/:chantierId/payout',
-          builder: (context, state) => PayoutScreen(
-            workshopId: state.pathParameters['chantierId']!,
-          ),
         ),
       ],
     ),

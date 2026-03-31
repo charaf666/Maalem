@@ -312,5 +312,50 @@ class AdvancesForDateNotifier extends FamilyAsyncNotifier<List<Advance>, ({Strin
   }
 }
 
-// Control visibility of the bottom navigation bar (Floating Dock)
+// Visibility of the bottom navigation bar (Floating Dock)
 final bottomNavVisibleProvider = StateProvider<bool>((ref) => true);
+
+// Weekly attendance lookup
+final weeklyAttendanceProvider = FutureProvider.family<Map<String, List<Attendance>>, ({String workshopId, String startDate, String endDate})>((ref, arg) async {
+  final dao = ref.watch(trackingDaoProvider);
+  // Ensure we refresh when simple records change
+  ref.watch(dataRevisionProvider);
+  
+  final allRecords = await dao.getWorkshopAttendanceBetween(arg.workshopId, arg.startDate, arg.endDate);
+  
+  final grouped = <String, List<Attendance>>{};
+  for (final rec in allRecords) {
+    grouped.putIfAbsent(rec.workerId, () => []).add(rec);
+  }
+  return grouped;
+});
+
+// Weekly advances lookup
+final weeklyAdvancesProvider = FutureProvider.family<Map<String, List<Advance>>, ({String workshopId, String startDate, String endDate})>((ref, arg) async {
+  final dao = ref.watch(trackingDaoProvider);
+  ref.watch(dataRevisionProvider);
+  
+  final allRecords = await dao.getWorkshopAdvancesBetween(arg.workshopId, arg.startDate, arg.endDate);
+  
+  final grouped = <String, List<Advance>>{};
+  for (final rec in allRecords) {
+    grouped.putIfAbsent(rec.workerId, () => []).add(rec);
+  }
+  return grouped;
+});
+
+// Weekly Settlement Provider
+final weeklySettlementProvider = FutureProvider.family<List<PayoutSummary>, ({String workshopId, String startDate, String endDate})>((ref, arg) async {
+  final dao = ref.watch(trackingDaoProvider);
+  ref.watch(dataRevisionProvider);
+  
+  final workers = arg.workshopId == 'none' 
+    ? await ref.watch(workersListProvider.future)
+    : await ref.watch(workshopWorkersProvider(arg.workshopId).future);
+    
+  final payouts = <PayoutSummary>[];
+  for (final worker in workers) {
+    payouts.add(await dao.calculatePayout(worker: worker, workshopId: arg.workshopId, startDate: arg.startDate, endDate: arg.endDate));
+  }
+  return payouts;
+});

@@ -9,7 +9,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:showcaseview/showcaseview.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,26 +51,22 @@ class MaalemApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) {
-        return ShowCaseWidget(
-          builder: (showcaseCtx) {
-            return StreamBuilder<DocumentSnapshot>(
-              stream: FirebaseFirestore.instance.collection('config').doc('app').snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const _LoadingScreen();
-                }
-                if (snapshot.hasError || !snapshot.hasData) {
-                  return Directionality(textDirection: TextDirection.rtl, child: child!);
-                }
-                final data = snapshot.data?.data() as Map<String, dynamic>?;
-                final isEnabled = data?['enabled'] ?? true;
-                if (isEnabled) {
-                  return Directionality(textDirection: TextDirection.rtl, child: child!);
-                } else {
-                  return const Directionality(textDirection: TextDirection.rtl, child: _AppDisabledScreen());
-                }
-              },
-            );
+        return StreamBuilder<DocumentSnapshot>(
+          stream: FirebaseFirestore.instance.collection('config').doc('app').snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const _LoadingScreen();
+            }
+            if (snapshot.hasError || !snapshot.hasData) {
+              return Directionality(textDirection: TextDirection.rtl, child: child!);
+            }
+            final data = snapshot.data?.data() as Map<String, dynamic>?;
+            final isEnabled = data?['enabled'] ?? true;
+            if (isEnabled) {
+              return Directionality(textDirection: TextDirection.rtl, child: child!);
+            } else {
+              return const Directionality(textDirection: TextDirection.rtl, child: _AppDisabledScreen());
+            }
           },
         );
       },

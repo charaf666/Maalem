@@ -7,30 +7,7 @@ import 'package:flutter/services.dart';
 import 'dart:ui';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maalem/core/providers/app_providers.dart';
-import 'package:showcaseview/showcaseview.dart';
-import 'package:maalem/core/tutorial/tutorial_tooltip.dart';
-
 const _sub = Color(0xFF6E7191);
-
-// ── Global Tutorial Keys ──
-class TutorialKeys {
-  // Nav bar
-  static final navHome = GlobalKey();
-  static final navChantiers = GlobalKey();
-  static final navAttendance = GlobalKey();
-  static final navWorkers = GlobalKey();
-  static final navReports = GlobalKey();
-  // Dashboard
-  static final dashPayday = GlobalKey();
-  static final dashStats = GlobalKey();
-  static final dashAddWorker = GlobalKey();
-  static final dashAddWorkshop = GlobalKey();
-  // Tracking screen
-  static final trackWallet = GlobalKey();
-  static final trackDate = GlobalKey();
-  static final trackStatsRow = GlobalKey();
-  static final trackBulkAction = GlobalKey();
-}
 
 class MainScaffold extends ConsumerStatefulWidget {
   final Widget child;
@@ -114,16 +91,11 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _navShowcase(context, TutorialKeys.navHome, Icons.grid_view_rounded, 'الرئيسية', 0,
-                        'الصفحة الرئيسية', 'تعرض لك نظرة شاملة على نشاطك اليومي، عدد ورشاتك النشطة، وموعد السداد القادم.'),
-                      _navShowcase(context, TutorialKeys.navChantiers, Icons.business_center_rounded, 'الورشات', 1,
-                        'إدارة الورشات', 'أضف ورشات العمل الحالية وتابع حالة كل ورشة وعدد عمالها.'),
-                      _navShowcase(context, TutorialKeys.navAttendance, Icons.fact_check_rounded, 'الحضور', 2,
-                        'تسجيل الحضور', 'سجّل حضور وغياب العمال يومياً. أضف التسبيقات المالية واطّلع على كشف الأجور الأسبوعي.'),
-                      _navShowcase(context, TutorialKeys.navWorkers, Icons.groups_rounded, 'العمال', 3,
-                        'قائمة العمال', 'أضف بيانات كل عامل: اسمه، رقمه، نوع عمله وأجرته اليومية.'),
-                      _navShowcase(context, TutorialKeys.navReports, Icons.analytics_rounded, 'التقارير', 4,
-                        'التقارير المالية', 'راجع ملخصات مالية مفصلة عن مصاريف الأجور والتسبيقات لكل ورشة.', isLast: true),
+                      _FloatingNavItem(icon: Icons.grid_view_rounded, label: 'الرئيسية', isSelected: _currentIndex == 0, onTap: () => _onTap(0)),
+                      _FloatingNavItem(icon: Icons.business_center_rounded, label: 'الورشات', isSelected: _currentIndex == 1, onTap: () => _onTap(1)),
+                      _FloatingNavItem(icon: Icons.fact_check_rounded, label: 'الحضور', isSelected: _currentIndex == 2, onTap: () => _onTap(2)),
+                      _FloatingNavItem(icon: Icons.groups_rounded, label: 'العمال', isSelected: _currentIndex == 3, onTap: () => _onTap(3)),
+                      _FloatingNavItem(icon: Icons.analytics_rounded, label: 'التقارير', isSelected: _currentIndex == 4, onTap: () => _onTap(4)),
                     ],
                   ),
                 ),
@@ -134,20 +106,6 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
     );
   }
 
-  Widget _navShowcase(BuildContext showcaseCtx, GlobalKey key, IconData icon, String label, int index, String title, String desc, {bool isLast = false}) {
-    return Showcase.withWidget(
-      key: key,
-      width: 310,
-      height: 200,
-      container: buildTutorialTooltip(showcaseCtx, title, desc, isLast: isLast),
-      child: _FloatingNavItem(
-        icon: icon,
-        label: label,
-        isSelected: _currentIndex == index,
-        onTap: () => _onTap(index),
-      ),
-    );
-  }
 }
 
 class _FloatingNavItem extends StatelessWidget {

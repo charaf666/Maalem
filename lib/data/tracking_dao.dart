@@ -51,6 +51,14 @@ class TrackingDao {
     return maps.map((m) => Attendance.fromMap(m)).toList();
   }
 
+  Future<List<Attendance>> getWorkshopAttendanceBetween(String workshopId, String fromDate, String toDate) async {
+    final maps = await _db.rawQuery(
+      'SELECT * FROM attendance WHERE workshop_id = ? AND date >= ? AND date <= ?',
+      [workshopId, fromDate, toDate],
+    );
+    return maps.map((m) => Attendance.fromMap(m)).toList();
+  }
+
   // Advances CRUD
   Future<void> insertAdvance(Advance advance) async {
     await _db.insert('advances', advance.toMap());
@@ -96,6 +104,14 @@ class TrackingDao {
     final maps = await _db.rawQuery(
       'SELECT * FROM advances WHERE worker_id = ? AND workshop_id = ? AND date >= ? AND date <= ?',
       [workerId, workshopId, fromDate, toDate],
+    );
+    return maps.map((m) => Advance.fromMap(m)).toList();
+  }
+
+  Future<List<Advance>> getWorkshopAdvancesBetween(String workshopId, String fromDate, String toDate) async {
+    final maps = await _db.rawQuery(
+      'SELECT * FROM advances WHERE workshop_id = ? AND date >= ? AND date <= ?',
+      [workshopId, fromDate, toDate],
     );
     return maps.map((m) => Advance.fromMap(m)).toList();
   }

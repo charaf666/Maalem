@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:go_router/go_router.dart';
 import 'package:maalem/core/theme/app_theme.dart';
 import 'package:maalem/core/providers/app_providers.dart';
 import 'package:maalem/features/workers/domain/worker.dart';
-import 'package:maalem/features/workers/presentation/worker_profile_screen.dart';
 
 // Design tokens
 const _bg = Color(0xFFF6F7FB);
@@ -253,9 +253,10 @@ class _WorkerCard extends ConsumerWidget {
       child: InkWell(
         onTap: () {
           HapticFeedback.selectionClick();
-          Navigator.push(context, MaterialPageRoute(
-            builder: (_) => WorkerProfileScreen(worker: worker, avatarColor: avatarColor),
-          ));
+          context.push('/worker/profile', extra: {
+            'worker': worker,
+            'avatarColor': avatarColor,
+          });
         },
         borderRadius: BorderRadius.circular(16),
         child: Padding(
