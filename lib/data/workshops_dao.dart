@@ -109,6 +109,11 @@ class WorkshopsDao {
     return maps.map((m) => WorkshopTask.fromMap(m)).toList();
   }
 
+  Future<List<WorkshopTask>> getAllPendingTasks() async {
+    final maps = await _db.query('tasks', where: 'is_completed = 0', orderBy: 'due_date ASC');
+    return maps.map((m) => WorkshopTask.fromMap(m)).toList();
+  }
+
   // Get total active workshop count
   Future<int> getActiveWorkshopCount() async {
     final result = await _db.rawQuery("SELECT COUNT(*) as cnt FROM workshops WHERE status = 'active' AND id != 'none'");

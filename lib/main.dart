@@ -13,7 +13,8 @@ import 'package:google_fonts/google_fonts.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  await Firebase.initializeApp();
+  await Firebase.
+  initializeApp();
   await initializeDateFormatting('ar_MA', null);
   await initializeDateFormatting('ar', null);
 
@@ -120,8 +121,48 @@ class _LoadingScreen extends StatelessWidget {
   const _LoadingScreen();
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator(color: Color(0xFF6366F1))),
+    const navyColor = Color(0xFF1E1B4B);
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F7FB),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                color: navyColor,
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: const Icon(
+                Icons.format_paint_rounded,
+                color: Colors.white,
+                size: 48,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'معلم برو',
+              style: GoogleFonts.tajawal(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                color: navyColor,
+                letterSpacing: 0.5,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'النظام الذكي لإدارة المقاولات والأوراش',
+              style: GoogleFonts.tajawal(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF6E7191),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maalem/core/database/database_helper.dart';
 import 'package:maalem/data/workers_dao.dart';
@@ -8,9 +9,16 @@ import 'package:maalem/features/chantiers/domain/chantier.dart';
 import 'package:maalem/features/tracking/domain/tracking_models.dart';
 import 'package:maalem/core/utils/date_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:maalem/features/recent_activity/data/recent_activity_provider.dart';
 
 // ===== Settings Providers =====
 final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError());
+
+final themeModeProvider = StateProvider<ThemeMode>((ref) {
+  final prefs = ref.watch(prefsProvider);
+  final isDark = prefs.getBool('is_dark_mode') ?? false;
+  return isDark ? ThemeMode.dark : ThemeMode.light;
+});
 
 final defaultMaalemWageProvider = StateProvider<double>((ref) {
   final prefs = ref.watch(prefsProvider);
@@ -32,6 +40,11 @@ final appLockEnabledProvider = StateProvider<bool>((ref) {
   return prefs.getBool('app_lock') ?? false;
 });
 
+final settlementCycleProvider = StateProvider<String>((ref) {
+  final prefs = ref.watch(prefsProvider);
+  return prefs.getString('settlement_cycle') ?? 'weekly';
+});
+
 // ===== Database & DAO Providers =====
 final databaseProvider = Provider<DatabaseHelper>((ref) => DatabaseHelper());
 final workersDaoProvider = Provider<WorkersDao>((ref) => WorkersDao(ref.read(databaseProvider)));
@@ -50,6 +63,12 @@ class WorkersListNotifier extends AsyncNotifier<List<Worker>> {
   Future<void> addWorker(Worker worker) async {
     await ref.read(workersDaoProvider).insertWorker(worker);
     state = AsyncData([...state.value ?? [], worker]);
+    
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تمت إضافة العامل ${worker.name}',
+      icon: Icons.person_add_rounded,
+      color: const Color(0xFF4361EE),
+    );
   }
 
   Future<void> updateWorker(Worker worker) async {
@@ -57,11 +76,26 @@ class WorkersListNotifier extends AsyncNotifier<List<Worker>> {
     state = AsyncData(
       (state.value ?? []).map((w) => w.id == worker.id ? worker : w).toList(),
     );
+
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تم تعديل بيانات العامل ${worker.name}',
+      icon: Icons.edit_rounded,
+      color: const Color(0xFFF59E0B),
+    );
   }
 
   Future<void> deleteWorker(String id) async {
+    final workers = state.value ?? [];
+    final worker = workers.firstWhere((w) => w.id == id);
+    
     await ref.read(workersDaoProvider).deleteWorker(id);
-    state = AsyncData((state.value ?? []).where((w) => w.id != id).toList());
+    state = AsyncData(workers.where((w) => w.id != id).toList());
+
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تم حذف العامل ${worker.name}',
+      icon: Icons.person_remove_rounded,
+      color: const Color(0xFFEF4444),
+    );
   }
 
   Future<void> toggleActive(String id) async {
@@ -70,6 +104,13 @@ class WorkersListNotifier extends AsyncNotifier<List<Worker>> {
     final updated = worker.copyWith(isActive: !worker.isActive);
     await ref.read(workersDaoProvider).updateWorker(updated);
     state = AsyncData(workers.map((w) => w.id == id ? updated : w).toList());
+
+    final statusStr = updated.isActive ? 'تنشيط' : 'إيقاف';
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تم $statusStr العامل ${worker.name}',
+      icon: updated.isActive ? Icons.play_circle_filled_rounded : Icons.pause_circle_filled_rounded,
+      color: updated.isActive ? const Color(0xFF10B981) : const Color(0xFF6E7191),
+    );
   }
 
   Future<void> refresh() async {
@@ -90,6 +131,12 @@ class WorkshopsListNotifier extends AsyncNotifier<List<Workshop>> {
   Future<void> addWorkshop(Workshop workshop) async {
     await ref.read(workshopsDaoProvider).insertWorkshop(workshop);
     state = AsyncData([workshop, ...state.value ?? []]);
+
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تم إنشاء ورشة جديدة: ${workshop.title}',
+      icon: Icons.business_center_rounded,
+      color: const Color(0xFF4361EE),
+    );
   }
 
   Future<void> updateWorkshop(Workshop workshop) async {
@@ -97,18 +144,46 @@ class WorkshopsListNotifier extends AsyncNotifier<List<Workshop>> {
     state = AsyncData(
       (state.value ?? []).map((w) => w.id == workshop.id ? workshop : w).toList(),
     );
+
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تم تعديل بيانات ورشة ${workshop.title}',
+      icon: Icons.edit_rounded,
+      color: const Color(0xFFF59E0B),
+    );
   }
 
   Future<void> deleteWorkshop(String id) async {
+    final workshops = state.value ?? [];
+    final workshop = workshops.firstWhere((w) => w.id == id);
+
     await ref.read(workshopsDaoProvider).deleteWorkshop(id);
-    state = AsyncData((state.value ?? []).where((w) => w.id != id).toList());
+    state = AsyncData(workshops.where((w) => w.id != id).toList());
+
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تم حذف ورشة ${workshop.title}',
+      icon: Icons.delete_forever_rounded,
+      color: const Color(0xFFEF4444),
+    );
   }
 
   Future<void> updateStatus(String id, WorkshopStatus status) async {
     await ref.read(workshopsDaoProvider).updateWorkshopStatus(id, status);
     final workshops = state.value ?? [];
+    final workshop = workshops.firstWhere((w) => w.id == id);
+    
     state = AsyncData(
       workshops.map((w) => w.id == id ? w.copyWith(status: status) : w).toList(),
+    );
+
+    String statusStr = 'غير معروف';
+    if (status == WorkshopStatus.active) statusStr = 'نشطة';
+    if (status == WorkshopStatus.finished) statusStr = 'مكتملة';
+    if (status == WorkshopStatus.paused) statusStr = 'متوقفة';
+
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تغيرت حالة ورشة ${workshop.title} إلى $statusStr',
+      icon: Icons.published_with_changes_rounded,
+      color: const Color(0xFF10B981),
     );
   }
 
@@ -140,6 +215,7 @@ final workshopPaymentsProvider = FutureProvider.family<List<ClientPayment>, Stri
 
 // Tasks for a workshop
 final workshopTasksProvider = FutureProvider.family<List<WorkshopTask>, String>((ref, workshopId) async {
+  ref.watch(dataRevisionProvider);
   return await ref.read(workshopsDaoProvider).getTasksForWorkshop(workshopId);
 });
 
@@ -166,12 +242,27 @@ final overdueTasksProvider = FutureProvider<List<WorkshopTask>>((ref) async {
 final countdownToPaydayProvider = Provider<int>((ref) {
   final now = DateTime.now();
   final payday = ref.watch(paydayProvider);
+  final cycle = ref.watch(settlementCycleProvider);
   
-  final targetWeekday = payday == 'friday' ? DateTime.friday : DateTime.saturday;
+  if (cycle == 'weekly') {
+    final targetWeekday = payday == 'friday' ? DateTime.friday : DateTime.saturday;
+    final daysUntil = (targetWeekday - now.weekday + 7) % 7;
+    return daysUntil;
+  } else if (cycle == 'biweekly') {
+    // Pay on 15th and 1st of month
+    if (now.day <= 15) {
+      return 15 - now.day;
+    } else {
+      final lastDayOfMonth = DateTime(now.year, now.month + 1, 0).day;
+      return (lastDayOfMonth - now.day) + 1; // Days to 1st
+    }
+  } else if (cycle == 'monthly') {
+    // Pay on 1st of next month
+    final lastDayOfMonth = DateTime(now.year, now.month + 1, 0).day;
+    return (lastDayOfMonth - now.day) + 1;
+  }
   
-  // Calculate days until target weekday
-  final daysUntil = (targetWeekday - now.weekday + 7) % 7;
-  return daysUntil;
+  return 0;
 });
 
 final reportPeriodProvider = StateProvider<ReportPeriod>((ref) => ReportPeriod.today);
@@ -205,6 +296,21 @@ final financialSummaryProvider = FutureProvider<FinancialSummary>((ref) async {
   );
 });
 
+final dashboardWeeklyFinancesProvider = FutureProvider<({double wages, double advances})>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final range = AppDateUtils.getRange(ReportPeriod.week);
+  final trackingDao = ref.read(trackingDaoProvider);
+  final labor = await trackingDao.getFinancialStats(
+    startDate: range.$1, 
+    endDate: range.$2, 
+    workshopId: 'all'
+  );
+  return (
+    wages: (labor['total_wages'] as num? ?? 0.0).toDouble(),
+    advances: (labor['total_advances'] as num? ?? 0.0).toDouble(),
+  );
+});
+
 final workerDebtsProvider = FutureProvider<List<({String name, double debt})>>((ref) async {
   final trackingDao = ref.read(trackingDaoProvider);
   // Get workers where total_advanced > total_earned (Global/All-Time)
@@ -220,13 +326,21 @@ final workerDebtsProvider = FutureProvider<List<({String name, double debt})>>((
 
 // ===== Tracking Providers =====
 
-// Per-workshop financial breakdown for reports
+// Per-workshop profit list for reports
 final workshopProfitListProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
   return await ref.read(workshopsDaoProvider).getPerWorkshopProfitList();
 });
 
+// Pending tasks provider for dashboard
+final pendingTasksProvider = FutureProvider<List<WorkshopTask>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return await ref.read(workshopsDaoProvider).getAllPendingTasks();
+});
+
 // Worker career stats for profile screen
 final workerCareerStatsProvider = FutureProvider.family<WorkerCareerStats, String>((ref, workerId) async {
+  // Refresh when data changes
+  ref.watch(dataRevisionProvider);
   final raw = await ref.read(trackingDaoProvider).getWorkerCareerStats(workerId);
   final historyRaw = raw['workshop_history'] as List<Map<String, dynamic>>;
 
@@ -265,11 +379,60 @@ class AttendanceForDateNotifier extends FamilyAsyncNotifier<List<Attendance>, ({
     ref.read(dataRevisionProvider.notifier).state++; // Signal data change
     final current = state.value ?? [];
     final index = current.indexWhere((a) => a.workerId == attendance.workerId);
+    double prevStatus = 0.0;
     if (index != -1) {
+      prevStatus = current[index].status;
       state = AsyncData(List.from(current)..[index] = attendance);
     } else {
       state = AsyncData([...current, attendance]);
     }
+    
+    // Log Activity
+    try {
+      final workers = await ref.read(workersDaoProvider).getAllWorkers();
+      final name = workers.firstWhere((w) => w.id == attendance.workerId).name;
+      
+      final newStatus = attendance.status;
+      if (prevStatus != newStatus) {
+        String msg = '';
+        IconData icon = Icons.info_rounded;
+        Color color = Colors.blue;
+
+        if (prevStatus == 0.0 && newStatus == 1.0) {
+           msg = 'تم تسجيل حضور العامل $name';
+           icon = Icons.check_circle_rounded;
+           color = const Color(0xFF10B981);
+        } else if (prevStatus == 0.0 && newStatus == 0.5) {
+           msg = 'تم تسجيل نصف يوم للعامل $name';
+           icon = Icons.timelapse_rounded;
+           color = const Color(0xFFF59E0B);
+        } else if (prevStatus == 1.0 && newStatus == 0.0) {
+           msg = 'تم إلغاء حضور العامل $name';
+           icon = Icons.cancel_rounded;
+           color = const Color(0xFFEF4444);
+        } else if (prevStatus == 1.0 && newStatus == 0.5) {
+           msg = 'تم تغيير حضور $name من يوم كامل إلى نصف يوم';
+           icon = Icons.timelapse_rounded;
+           color = const Color(0xFFF59E0B);
+        } else if (prevStatus == 0.5 && newStatus == 1.0) {
+           msg = 'تم تغيير حضور $name من نصف يوم إلى يوم كامل';
+           icon = Icons.check_circle_rounded;
+           color = const Color(0xFF10B981);
+        } else if (prevStatus == 0.5 && newStatus == 0.0) {
+           msg = 'تم إلغاء نصف يوم للعامل $name';
+           icon = Icons.cancel_rounded;
+           color = const Color(0xFFEF4444);
+        }
+
+        if (msg.isNotEmpty) {
+           ref.read(recentActivityProvider.notifier).addLog(
+             message: msg,
+             icon: icon,
+             color: color,
+           );
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> markAllPresent(List<Worker> workers) async {
@@ -284,6 +447,13 @@ class AttendanceForDateNotifier extends FamilyAsyncNotifier<List<Attendance>, ({
     }
     ref.read(dataRevisionProvider.notifier).state++; // Signal change
     state = AsyncData(updated);
+
+    // Log Activity
+    ref.read(recentActivityProvider.notifier).addLog(
+      message: 'تم تسجيل حضور ${workers.length} عمال دفعة واحدة',
+      icon: Icons.groups_rounded,
+      color: const Color(0xFF10B981),
+    );
   }
 }
 
@@ -308,6 +478,17 @@ class AdvancesForDateNotifier extends FamilyAsyncNotifier<List<Advance>, ({Strin
       } else {
         state = AsyncData([...current, advance]);
       }
+      
+      // Log Activity
+      try {
+        final workers = await ref.read(workersDaoProvider).getAllWorkers();
+        final name = workers.firstWhere((w) => w.id == advance.workerId).name;
+        ref.read(recentActivityProvider.notifier).addLog(
+          message: 'استلم $name تسبيقاً بقيمة ${advance.amount.toStringAsFixed(0)} درهم',
+          icon: Icons.payments_rounded,
+          color: const Color(0xFFF59E0B),
+        );
+      } catch (_) {}
     }
   }
 }

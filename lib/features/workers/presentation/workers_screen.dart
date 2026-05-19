@@ -16,7 +16,7 @@ const _line = Color(0xFFEFF0F6);
 // Filter state
 enum WorkerFilter { all, active, inactive }
 
-final workerFilterProvider = StateProvider<WorkerFilter>((ref) => WorkerFilter.all);
+final workerFilterProvider = StateProvider<WorkerFilter>((ref) => WorkerFilter.active);
 
 class WorkersScreen extends ConsumerWidget {
   const WorkersScreen({super.key});
@@ -34,6 +34,8 @@ class WorkersScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final workersAsync = ref.watch(workersListProvider);
     final currentFilter = ref.watch(workerFilterProvider);
+
+    final showFAB = workersAsync.value?.isNotEmpty ?? false;
 
     return Scaffold(
       backgroundColor: _bg,
@@ -56,42 +58,24 @@ class WorkersScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  // Add button (replaces FAB)
-                  Material(
-                    color: AppColors.primaryIndigo,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      onTap: () => _showAddWorkerSheet(context, ref),
-                      borderRadius: BorderRadius.circular(14),
-                      child: const SizedBox(
-                        width: 48, height: 48,
-                        child: Icon(Icons.person_add_rounded, color: Colors.white, size: 22),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
 
             const SizedBox(height: 16),
 
-            // ── Filter Chips ──
-            Padding(
+            // ── Filter Chips (Unified Design) ──
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _line),
-                ),
-                child: Row(
-                  children: [
-                    _FilterChip(label: 'الكل', isSelected: currentFilter == WorkerFilter.all, onTap: () => ref.read(workerFilterProvider.notifier).state = WorkerFilter.all),
-                    _FilterChip(label: 'نشط', isSelected: currentFilter == WorkerFilter.active, onTap: () => ref.read(workerFilterProvider.notifier).state = WorkerFilter.active),
-                    _FilterChip(label: 'معلّق', isSelected: currentFilter == WorkerFilter.inactive, onTap: () => ref.read(workerFilterProvider.notifier).state = WorkerFilter.inactive),
-                  ],
-                ),
+              child: Row(
+                children: [
+                  _buildFilterChip(ref, label: 'نشط', filter: WorkerFilter.active, current: currentFilter),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(ref, label: 'تعليق', filter: WorkerFilter.inactive, current: currentFilter),
+                  const SizedBox(width: 8),
+                  _buildFilterChip(ref, label: 'الكل', filter: WorkerFilter.all, current: currentFilter),
+                ],
               ),
             ),
 
@@ -106,7 +90,7 @@ class WorkersScreen extends ConsumerWidget {
                     return workers.isEmpty ? _buildEmptyState(context, ref) : _buildNoResultsState();
                   }
                   return ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 120),
+                    padding: EdgeInsets.fromLTRB(24, 0, 24, MediaQuery.of(context).padding.bottom + 90),
                     itemCount: filtered.length,
                     itemBuilder: (context, index) => _WorkerCard(worker: filtered[index], index: index, avatarColor: _avatarColors[index % _avatarColors.length]),
                   );
@@ -118,6 +102,22 @@ class WorkersScreen extends ConsumerWidget {
           ],
         ),
       ),
+      floatingActionButton: showFAB
+        ? Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).padding.bottom + 82,
+            ),
+            child: FloatingActionButton(
+              onPressed: () => _showAddWorkerSheet(context, ref),
+              backgroundColor: AppColors.primaryIndigo,
+              foregroundColor: Colors.white,
+              elevation: 4,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: const Icon(Icons.person_add_rounded, size: 24),
+            ),
+          )
+        : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
 
@@ -148,39 +148,41 @@ class WorkersScreen extends ConsumerWidget {
 
   Widget _buildEmptyState(BuildContext context, WidgetRef ref) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 72, height: 72,
-            decoration: BoxDecoration(color: _line, borderRadius: BorderRadius.circular(20)),
-            child: const Icon(Icons.groups_rounded, size: 36, color: _sub),
-          ),
-          const SizedBox(height: 20),
-          Text('لا يوجد عمال مضافون', style: GoogleFonts.tajawal(fontSize: 20, fontWeight: FontWeight.w900, color: _ink)),
-          const SizedBox(height: 6),
-          Text('أضف أول عامل لتبدأ في تتبع حضوره', style: GoogleFonts.tajawal(fontSize: 13, color: _sub)),
-          const SizedBox(height: 24),
-          Material(
-            color: AppColors.primaryIndigo,
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              onTap: () => _showAddWorkerSheet(context, ref),
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.person_add_rounded, color: Colors.white, size: 20),
-                    const SizedBox(width: 10),
-                    Text('إضافة عامل جديد', style: GoogleFonts.tajawal(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 14)),
-                  ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72, height: 72,
+              decoration: BoxDecoration(color: _line, borderRadius: BorderRadius.circular(20)),
+              child: const Icon(Icons.groups_rounded, size: 36, color: _sub),
+            ),
+            const SizedBox(height: 20),
+            Text('لا يوجد عمال مضافون', style: GoogleFonts.tajawal(fontSize: 20, fontWeight: FontWeight.w900, color: _ink)),
+            const SizedBox(height: 6),
+            Text('أضف أول عامل لتبدأ في تتبع حضوره ومستحقاته المالية', style: GoogleFonts.tajawal(fontSize: 13, color: _sub), textAlign: TextAlign.center),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: () => _showAddWorkerSheet(context, ref),
+                icon: const Icon(Icons.person_add_rounded, size: 20),
+                label: Text(
+                  'إضافة أول عامل في التطبيق',
+                  style: GoogleFonts.tajawal(fontWeight: FontWeight.w900, fontSize: 14),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryIndigo,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 0,
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -194,42 +196,18 @@ class WorkersScreen extends ConsumerWidget {
       builder: (ctx) => const AddWorkerSheet(),
     );
   }
-}
-
-// ── SEGMENTED FILTER ──
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _FilterChip({required this.label, required this.isSelected, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryIndigo : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.tajawal(
-              color: isSelected ? Colors.white : _sub,
-              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
+  Widget _buildFilterChip(WidgetRef ref, {required String label, required WorkerFilter filter, required WorkerFilter current}) {
+    final isSelected = current == filter;
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (val) => ref.read(workerFilterProvider.notifier).state = filter,
+      labelStyle: GoogleFonts.tajawal(fontWeight: FontWeight.w800, fontSize: 12, color: isSelected ? Colors.white : _sub),
+      selectedColor: AppColors.primaryIndigo,
+      backgroundColor: Colors.white,
+      checkmarkColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: isSelected ? AppColors.primaryIndigo : _line)),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
     );
   }
 }
@@ -280,7 +258,7 @@ class _WorkerCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(worker.name, style: GoogleFonts.tajawal(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
+                    Text(worker.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.tajawal(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
                     const SizedBox(height: 2),
                     Row(
                       children: [
@@ -314,12 +292,25 @@ class _WorkerCard extends ConsumerWidget {
       onSelected: (value) async {
         if (value == 'edit') {
           _showEditWorkerSheet(context, ref);
+        } else if (value == 'toggle_status') {
+          final newStatus = !worker.isActive;
+          await ref.read(workersListProvider.notifier).updateWorker(worker.copyWith(isActive: newStatus));
+          // Switch filter to show the result
+          ref.read(workerFilterProvider.notifier).state = newStatus ? WorkerFilter.active : WorkerFilter.inactive;
         } else if (value == 'delete') {
           _showDeleteDialog(context, ref);
         }
       },
       itemBuilder: (ctx) => [
         PopupMenuItem(value: 'edit', child: _PopupItem(icon: Icons.edit_rounded, text: 'تعديل', color: AppColors.primaryIndigo)),
+        PopupMenuItem(
+          value: 'toggle_status', 
+          child: _PopupItem(
+            icon: worker.isActive ? Icons.pause_circle_filled_rounded : Icons.play_circle_filled_rounded, 
+            text: worker.isActive ? 'تعليق' : 'تفعيل', 
+            color: worker.isActive ? const Color(0xFFF59E0B) : const Color(0xFF10B981)
+          )
+        ),
         PopupMenuItem(value: 'delete', child: _PopupItem(icon: Icons.delete_rounded, text: 'حذف', color: AppColors.danger)),
       ],
     );
@@ -422,9 +413,9 @@ class _AddWorkerSheetState extends ConsumerState<AddWorkerSheet> {
             ),
             const SizedBox(height: 20),
 
-            _buildTextField(controller: _nameController, label: 'اسم العامل الكامل', icon: Icons.person_rounded),
+            _buildTextField(controller: _nameController, label: 'اسم العامل الكامل', icon: Icons.person_rounded, maxLength: 40),
             const SizedBox(height: 12),
-            _buildTextField(controller: _phoneController, label: 'رقم الهاتف (اختياري)', icon: Icons.phone_rounded, keyboardType: TextInputType.phone),
+            _buildTextField(controller: _phoneController, label: 'رقم الهاتف (اختياري)', icon: Icons.phone_rounded, keyboardType: TextInputType.phone, maxLength: 15, inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
             const SizedBox(height: 20),
 
             Text('الرتبة واليومية', style: GoogleFonts.tajawal(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
@@ -441,7 +432,7 @@ class _AddWorkerSheetState extends ConsumerState<AddWorkerSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            _buildTextField(controller: _wageController, label: 'ثمن اليومية (DH)', icon: Icons.payments_rounded, keyboardType: TextInputType.number),
+            _buildTextField(controller: _wageController, label: 'ثمن اليومية (DH)', icon: Icons.payments_rounded, keyboardType: TextInputType.number, maxLength: 6, inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
             const SizedBox(height: 28),
 
             Row(
@@ -552,10 +543,12 @@ class _AddWorkerSheetState extends ConsumerState<AddWorkerSheet> {
     }
   }
 
-  Widget _buildTextField({required TextEditingController controller, required String label, required IconData icon, TextInputType? keyboardType}) {
+  Widget _buildTextField({required TextEditingController controller, required String label, required IconData icon, TextInputType? keyboardType, int? maxLength, List<TextInputFormatter>? inputFormatters}) {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
+      maxLength: maxLength,
+      inputFormatters: inputFormatters,
       style: GoogleFonts.tajawal(fontWeight: FontWeight.w700, color: _ink),
       decoration: InputDecoration(
         labelText: label,

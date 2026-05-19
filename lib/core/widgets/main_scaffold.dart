@@ -1,13 +1,16 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maalem/core/router/app_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:maalem/core/theme/app_theme.dart';
 import 'package:flutter/services.dart';
-import 'dart:ui';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maalem/core/providers/app_providers.dart';
+import 'package:maalem/core/widgets/app_drawer.dart';
 const _sub = Color(0xFF6E7191);
+
+final mainScaffoldKey = GlobalKey<ScaffoldState>();
 
 class MainScaffold extends ConsumerStatefulWidget {
   final Widget child;
@@ -19,6 +22,7 @@ class MainScaffold extends ConsumerStatefulWidget {
 
 class _MainScaffoldState extends ConsumerState<MainScaffold> {
   int _currentIndex = 0;
+  bool _isDrawerOpen = false;
   static const _routes = ['/', '/chantiers', '/tracking', '/workers', '/reports'];
 
   void _onTap(int index) {
@@ -66,39 +70,52 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
     final isVisible = ref.watch(bottomNavVisibleProvider);
 
     return Scaffold(
-      extendBody: true,
-      body: widget.child,
+      key: mainScaffoldKey,
+      extendBody: false,
+      onDrawerChanged: (isOpen) => setState(() => _isDrawerOpen = isOpen),
+      drawer: const AppDrawer(),
+      body: Stack(
+        children: [
+          widget.child,
+          if (_isDrawerOpen)
+            Positioned.fill(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                child: Container(color: Colors.black.withValues(alpha: 0.1)),
+              ),
+            ),
+        ],
+      ),
       bottomNavigationBar: isVisible 
         ? AnimatedContainer(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOut,
-            margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            margin: EdgeInsets.fromLTRB(
+              20, 0, 20,
+              MediaQuery.of(context).padding.bottom > 0
+                  ? MediaQuery.of(context).padding.bottom + 8
+                  : 24,
+            ),
             height: 72,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.9),
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
+              border: Border.all(color: AppColors.border),
               boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 8)),
+                BoxShadow(color: AppColors.textPrimary.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 8)),
               ],
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(32),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _FloatingNavItem(icon: Icons.grid_view_rounded, label: 'الرئيسية', isSelected: _currentIndex == 0, onTap: () => _onTap(0)),
-                      _FloatingNavItem(icon: Icons.business_center_rounded, label: 'الورشات', isSelected: _currentIndex == 1, onTap: () => _onTap(1)),
-                      _FloatingNavItem(icon: Icons.fact_check_rounded, label: 'الحضور', isSelected: _currentIndex == 2, onTap: () => _onTap(2)),
-                      _FloatingNavItem(icon: Icons.groups_rounded, label: 'العمال', isSelected: _currentIndex == 3, onTap: () => _onTap(3)),
-                      _FloatingNavItem(icon: Icons.analytics_rounded, label: 'التقارير', isSelected: _currentIndex == 4, onTap: () => _onTap(4)),
-                    ],
-                  ),
-                ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _FloatingNavItem(icon: Icons.grid_view_rounded, label: 'الرئيسية', isSelected: _currentIndex == 0, onTap: () => _onTap(0)),
+                  _FloatingNavItem(icon: Icons.business_center_rounded, label: 'الورشات', isSelected: _currentIndex == 1, onTap: () => _onTap(1)),
+                  _FloatingNavItem(icon: Icons.fact_check_rounded, label: 'الحضور', isSelected: _currentIndex == 2, onTap: () => _onTap(2)),
+                  _FloatingNavItem(icon: Icons.groups_rounded, label: 'العمال', isSelected: _currentIndex == 3, onTap: () => _onTap(3)),
+                  _FloatingNavItem(icon: Icons.analytics_rounded, label: 'التقارير', isSelected: _currentIndex == 4, onTap: () => _onTap(4)),
+                ],
               ),
             ),
           )

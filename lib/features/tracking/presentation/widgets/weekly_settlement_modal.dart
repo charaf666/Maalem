@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:maalem/core/providers/app_providers.dart';
 import 'package:maalem/features/tracking/domain/tracking_models.dart';
 import 'package:maalem/features/workers/domain/worker.dart';
+import 'package:maalem/features/recent_activity/data/recent_activity_provider.dart';
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const _ink     = Color(0xFF0D0F1A);
@@ -56,13 +57,19 @@ class _WeeklySettlementModalState extends ConsumerState<WeeklySettlementModal> {
     final now       = DateTime.now();
     final isWeekend = now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.92,
-      decoration: const BoxDecoration(
-        color: Color(0xFFF6F7FB),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(children: [
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 600,
+          maxHeight: MediaQuery.of(context).size.height * 0.92,
+        ),
+        child: Container(
+          height: MediaQuery.of(context).size.height * 0.92,
+          decoration: const BoxDecoration(
+            color: Color(0xFFF6F7FB),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(children: [
         // ── Drag handle ────────────────────────────────────────────────────
         Center(child: Container(
           width: 40, height: 5,
@@ -106,7 +113,7 @@ class _WeeklySettlementModalState extends ConsumerState<WeeklySettlementModal> {
             loading: () => const Center(child: CircularProgressIndicator(color: _indigo)),
             error:   (e, _) => Center(child: Text('خطأ: $e')),
             data:    (payouts) {
-              final active    = payouts.where((p) => p.totalWageEarned > 0 || p.totalAdvances > 0).toList();
+              final active    = payouts.where((p) => p.totalWageEarned > 0 || p.totalAdvances > 0 || p.previousDebt > 0).toList();
               final totalNet  = active.fold(0.0, (s, p) => s + p.netPayout);
               final totalAdv  = active.fold(0.0, (s, p) => s + p.totalAdvances);
               final totalWages = active.fold(0.0, (s, p) => s + p.totalWageEarned);
@@ -267,6 +274,8 @@ class _WeeklySettlementModalState extends ConsumerState<WeeklySettlementModal> {
           ),
         ),
       ]),
+        ),
+      ),
     );
   }
 
@@ -281,8 +290,8 @@ class _WeeklySettlementModalState extends ConsumerState<WeeklySettlementModal> {
     try {
       final dao = ref.read(trackingDaoProvider);
       for (final p in payouts) {
-        if (p.totalDaysWorked > 0 || p.totalAdvances > 0) {
-          await dao.insertSettlement(Settlement(
+        if (p.totalDaysWorked > 0 || p.totalAdvances > 0 || p.previousDebt > 0) {
+          await dao.upsertSettlement(Settlement(
             workerId:       p.workerId,
             workshopId:     widget.workshopId,
             settlementDate: DateTime.now(),
@@ -292,6 +301,13 @@ class _WeeklySettlementModalState extends ConsumerState<WeeklySettlementModal> {
           ));
         }
       }
+      
+      ref.read(recentActivityProvider.notifier).addLog(
+        message: 'تم تخليص العمال وصرف المستحقات (الخلاص الأسبوعي)',
+        icon: Icons.payments_rounded,
+        color: const Color(0xFF10B981),
+      );
+
       HapticFeedback.heavyImpact();
       if (mounted) setState(() { _isSettling = false; _settled = true; });
     } catch (e) {
@@ -439,14 +455,21 @@ class _WorkerCard extends StatelessWidget {
         ),
 
         // ── Equation ───────────────────────────────────────────────────────
-        if (payout.totalAdvances > 0) ...[
+        if (payout.totalAdvances > 0 || payout.previousDebt > 0) ...[
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Text(payout.totalWageEarned.toStringAsFixed(0),
                 style: GoogleFonts.tajawal(fontSize: 12, fontWeight: FontWeight.w800, color: _ink)),
-            Text('  −  ', style: GoogleFonts.tajawal(fontSize: 12, color: _sub)),
-            Text(payout.totalAdvances.toStringAsFixed(0),
-                style: GoogleFonts.tajawal(fontSize: 12, fontWeight: FontWeight.w800, color: _rose)),
+            if (payout.previousDebt > 0) ...[
+              Text('  −  ', style: GoogleFonts.tajawal(fontSize: 12, color: _sub)),
+              Text('${payout.previousDebt.toStringAsFixed(0)} (سلف قديم)',
+                  style: GoogleFonts.tajawal(fontSize: 10, fontWeight: FontWeight.w800, color: _rose)),
+            ],
+            if (payout.totalAdvances > 0) ...[
+              Text('  −  ', style: GoogleFonts.tajawal(fontSize: 12, color: _sub)),
+              Text(payout.totalAdvances.toStringAsFixed(0),
+                  style: GoogleFonts.tajawal(fontSize: 12, fontWeight: FontWeight.w800, color: _rose)),
+            ],
             Text('  =  ', style: GoogleFonts.tajawal(fontSize: 12, color: _sub)),
             Text('${payout.netPayout.toStringAsFixed(0)} د',
                 style: GoogleFonts.tajawal(

@@ -300,7 +300,7 @@ class _AttendanceWorkerCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(worker.name, style: GoogleFonts.tajawal(fontSize: 16, fontWeight: FontWeight.w900, color: _ink)),
+              Text(worker.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.tajawal(fontSize: 16, fontWeight: FontWeight.w900, color: _ink)),
               const SizedBox(height: 4),
               Row(children: [Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(6)), child: Text(worker.rankLabel, style: GoogleFonts.tajawal(fontSize: 10, color: _sub, fontWeight: FontWeight.bold))), const SizedBox(width: 8), Text('${worker.defaultWage.toStringAsFixed(0)} درهم/يوم', style: GoogleFonts.tajawal(fontSize: 10, color: _sub, fontWeight: FontWeight.bold))])
             ],
@@ -421,8 +421,9 @@ class _SmallInputState extends State<_SmallInput> {
               Expanded(
                 child: TextField(
                   controller: _controller, keyboardType: TextInputType.number, textAlign: TextAlign.center,
+                  maxLength: 6, inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   style: GoogleFonts.tajawal(fontSize: 14, fontWeight: FontWeight.w900, color: _ink),
-                  decoration: const InputDecoration(border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero),
+                  decoration: const InputDecoration(border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero, counterText: ''),
                   onSubmitted: _handleSubmission,
                   onTapOutside: (e) { FocusScope.of(context).unfocus(); _handleSubmission(_controller.text); },
                 ),

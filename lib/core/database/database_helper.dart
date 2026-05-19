@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:maalem/core/services/backup_service.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
@@ -195,7 +196,9 @@ class DatabaseHelper {
   // Convenience methods
   Future<int> insert(String table, Map<String, dynamic> data, {ConflictAlgorithm conflictAlgorithm = ConflictAlgorithm.replace}) async {
     final db = await database;
-    return await db.insert(table, data, conflictAlgorithm: conflictAlgorithm);
+    final result = await db.insert(table, data, conflictAlgorithm: conflictAlgorithm);
+    BackupService.autoSave(); // fire-and-forget
+    return result;
   }
 
   Future<List<Map<String, dynamic>>> query(
@@ -215,7 +218,9 @@ class DatabaseHelper {
     List<dynamic>? whereArgs,
   }) async {
     final db = await database;
-    return await db.update(table, data, where: where, whereArgs: whereArgs);
+    final result = await db.update(table, data, where: where, whereArgs: whereArgs);
+    BackupService.autoSave();
+    return result;
   }
 
   Future<int> delete(
@@ -224,7 +229,9 @@ class DatabaseHelper {
     List<dynamic>? whereArgs,
   }) async {
     final db = await database;
-    return await db.delete(table, where: where, whereArgs: whereArgs);
+    final result = await db.delete(table, where: where, whereArgs: whereArgs);
+    BackupService.autoSave();
+    return result;
   }
 
   Future<List<Map<String, dynamic>>> rawQuery(String sql, [List<dynamic>? arguments]) async {

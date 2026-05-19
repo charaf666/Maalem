@@ -1,297 +1,291 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_cropper/image_cropper.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:maalem/features/profile/data/profile_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class OnboardingScreen extends StatefulWidget {
+// ── Brand Colors ────────────────────────────────────────────────────────────
+const _indigo     = Color(0xFF1E1B4B); // Same premium dark navy as the weekly settlement card
+const _indigoSoft = Color(0xFFEAEAFA);
+const _green      = Color(0xFF10B981);
+const _ink        = Color(0xFF14142B);
+const _sub        = Color(0xFF6E7191);
+const _bg         = Color(0xFFF6F7FB);
+const _white      = Colors.white;
+
+class OnboardingScreen extends ConsumerStatefulWidget {
   final VoidCallback onComplete;
   const OnboardingScreen({super.key, required this.onComplete});
 
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> with TickerProviderStateMixin {
-  final PageController _controller = PageController();
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
+    with TickerProviderStateMixin {
+  final PageController _pageController = PageController();
   int _currentPage = 0;
-  late AnimationController _fadeController;
-  late Animation<double> _fadeAnimation;
 
+  late AnimationController _slideCtrl;
+  late Animation<Offset> _slideAnim;
+  late Animation<double> _fadeAnim;
 
-  final List<_OnboardingStep> _steps = [
-    _OnboardingStep(
-      icon: Icons.handshake_rounded,
-      title: 'مرحباً بك في معلم برو',
-      description: 'تطبيقك الاحترافي لإدارة العمال والمشاريع.\nسنقوم بجولة سريعة لنعرّفك على أقسام التطبيق.',
-      gradient: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
-      iconBg: Color(0xFF6366F1),
+  final TextEditingController nameC     = TextEditingController();
+  final TextEditingController workshopC = TextEditingController();
+  String? _imagePath;
+
+  static const int _infoPages  = 4;
+  static const int _totalPages = _infoPages + 1;
+
+  final List<_Slide> _slides = const [
+    _Slide(
+      imagePath: 'assets/images/onboarding_welcome.png',
+      title: 'أهلاً بك في معلم برو',
+      body: 'نظام إداري متكامل مصمم خصيصاً لشركات ومقاولات الصباغة الحديثة لتتبع المشاريع والعمال بدقة.',
     ),
-    _OnboardingStep(
-      icon: Icons.business_center_rounded,
-      title: 'إدارة الورشات',
-      description: 'أضف مشاريعك وورشات العمل الحالية.\nحدد موقع كل ورشة وتابع حالتها (نشطة، متوقفة، منتهية).',
-      gradient: [Color(0xFF7C3AED), Color(0xFFA78BFA)],
-      iconBg: Color(0xFF7C3AED),
+    _Slide(
+      imagePath: 'assets/images/onboarding_workshops.png',
+      title: 'إدارة ورشات الصباغة',
+      body: 'تابع تكاليف المواد، أجور الصباغين، والمقبوضات المالية لكل مشروع في مكان واحد.',
     ),
-    _OnboardingStep(
-      icon: Icons.groups_rounded,
-      title: 'تسجيل العمال',
-      description: 'سجّل بيانات كل عامل: الاسم، رقم الهاتف، ونوع العمل.\nحدد أجرته اليومية وسيتكفل التطبيق بحساب مستحقاته.',
-      gradient: [Color(0xFF4361EE), Color(0xFF6B8AFF)],
-      iconBg: Color(0xFF4361EE),
+    _Slide(
+      imagePath: 'assets/images/onboarding_workers.png',
+      title: 'حساب أجور الصباغين',
+      body: 'سجّل حضور وغياب الكوادر يومياً، وتابع تسبيقاتهم المالية بيسر وسهولة.',
     ),
-    _OnboardingStep(
-      icon: Icons.fact_check_rounded,
-      title: 'تسجيل الحضور اليومي',
-      description: 'سجّل حضور وغياب العمال يومياً بضغطة واحدة.\nأضف التسبيقات المالية لكل عامل مع تتبع دقيق.',
-      gradient: [Color(0xFFF59E0B), Color(0xFFFBBF24)],
-      iconBg: Color(0xFFF59E0B),
-    ),
-    _OnboardingStep(
-      icon: Icons.account_balance_wallet_rounded,
-      title: 'كشف الأجور الأسبوعي',
-      description: 'راجع جدول الأجور الأسبوعي لكل عامل.\nيتم احتساب: أيام العمل × الأجر اليومي − التسبيقات = صافي المستحقات.',
-      gradient: [Color(0xFF10B981), Color(0xFF34D399)],
-      iconBg: Color(0xFF10B981),
-    ),
-    _OnboardingStep(
-      icon: Icons.analytics_rounded,
-      title: 'التقارير المالية',
-      description: 'استعرض ملخصات مالية شاملة عن مصاريف كل ورشة.\nتابع إجمالي الأجور، التسبيقات، والأرباح بوضوح تام.',
-      gradient: [Color(0xFFEC4899), Color(0xFFF472B6)],
-      iconBg: Color(0xFFEC4899),
-    ),
-    _OnboardingStep(
-      icon: Icons.rocket_launch_rounded,
-      title: 'أنت جاهز الآن!',
-      description: 'ابدأ بإضافة ورشة عمل وتسجيل عمالك.\nتطبيق معلم برو سيتولى الباقي بدقة واحترافية.',
-      gradient: [Color(0xFF6366F1), Color(0xFF10B981)],
-      iconBg: Color(0xFF6366F1),
+    _Slide(
+      imagePath: 'assets/images/onboarding_finance.png',
+      title: 'التقارير المالية والربحية',
+      body: 'راجع كشف الحساب الأسبوعي لكل صباغ وصافي الأرباح لورشاتك بدون معادلات معقدة.',
     ),
   ];
 
   @override
   void initState() {
     super.initState();
-    _fadeController = AnimationController(duration: const Duration(milliseconds: 600), vsync: this);
-    _fadeAnimation = CurvedAnimation(parent: _fadeController, curve: Curves.easeIn);
-    _fadeController.forward();
+    _slideCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 550));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero)
+        .animate(CurvedAnimation(parent: _slideCtrl, curve: Curves.easeOutQuart));
+    _fadeAnim = CurvedAnimation(parent: _slideCtrl, curve: Curves.easeOut);
+    _slideCtrl.forward();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
-    _fadeController.dispose();
+    _slideCtrl.dispose();
+    _pageController.dispose();
+    nameC.dispose();
+    workshopC.dispose();
     super.dispose();
   }
 
-  void _nextPage() {
+  void _animateIn() {
+    _slideCtrl.reset();
+    _slideCtrl.forward();
+  }
+
+  void _next() {
     HapticFeedback.lightImpact();
-    if (_currentPage < _steps.length - 1) {
-      _controller.nextPage(duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
+    if (_currentPage < _totalPages - 1) {
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 550),
+        curve: Curves.easeOutQuart,
+      );
     } else {
-      _completeOnboarding();
+      _finish();
     }
   }
 
-  void _completeOnboarding() async {
+  Future<void> _finish() async {
     HapticFeedback.mediumImpact();
+    final name     = nameC.text.trim();
+    final workshop = workshopC.text.trim();
+    if (name.isNotEmpty || workshop.isNotEmpty || _imagePath != null) {
+      await ref.read(profileProvider.notifier).updateProfile(
+        name: name.isNotEmpty ? name : null,
+        workshopName: workshop.isNotEmpty ? workshop : null,
+        imagePath: _imagePath,
+      );
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('onboarding_complete', true);
     widget.onComplete();
   }
 
+  Future<void> _pickImage() async {
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (file == null) return;
+    final cropped = await ImageCropper().cropImage(
+      sourcePath: file.path,
+      aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+      uiSettings: [
+        AndroidUiSettings(
+          toolbarTitle: 'قص الصورة',
+          toolbarColor: _indigo,
+          toolbarWidgetColor: Colors.white,
+          initAspectRatio: CropAspectRatioPreset.square,
+          lockAspectRatio: true,
+        ),
+        IOSUiSettings(title: 'قص الصورة', aspectRatioLockEnabled: true),
+      ],
+    );
+    if (cropped != null) setState(() => _imagePath = cropped.path);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isLast     = _currentPage == _totalPages - 1;
+    final hasProfile = nameC.text.trim().isNotEmpty ||
+        workshopC.text.trim().isNotEmpty ||
+        _imagePath != null;
+    final btnColor = isLast ? _green : _indigo;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+      value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
-        body: FadeTransition(
-          opacity: _fadeAnimation,
-          child: Stack(
+        backgroundColor: _white,
+        body: SafeArea(
+          child: Column(
             children: [
-              // ── Background Gradient ──
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 500),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: _steps[_currentPage].gradient,
-                  ),
+              // ── Top bar ──────────────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                child: Row(
+                  children: [
+                    // App name pill
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _indigoSoft,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'معلم برو',
+                        style: GoogleFonts.tajawal(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: _indigo,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    // Skip (Always visible, finishes if on the last page)
+                    TextButton(
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        if (isLast) {
+                          _finish();
+                        } else {
+                          _pageController.animateToPage(
+                            _totalPages - 1,
+                            duration: const Duration(milliseconds: 550),
+                            curve: Curves.easeOutQuart,
+                          );
+                        }
+                      },
+                      style: TextButton.styleFrom(
+                        foregroundColor: _sub,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      ),
+                      child: Text('تخطي', style: GoogleFonts.tajawal(fontSize: 13, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
                 ),
               ),
 
-              // ── Page Content ──
-              SafeArea(
-                child: Column(
-                  children: [
-                    // ── Top Bar: Skip + Step Counter ──
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Step counter
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              '${_currentPage + 1} / ${_steps.length}',
-                              style: GoogleFonts.tajawal(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
-                            ),
-                          ),
-                          // Skip button
-                          if (_currentPage < _steps.length - 1)
-                            GestureDetector(
-                              onTap: _completeOnboarding,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text('تخطي', style: GoogleFonts.tajawal(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
-                              ),
-                            ),
-                        ],
+              // ── Progress dots ─────────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                child: Row(
+                  children: List.generate(_totalPages, (i) {
+                    final active = i == _currentPage;
+                    final done   = i < _currentPage;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 300),
+                      margin: const EdgeInsets.only(left: 6),
+                      width: active ? 28 : 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: active
+                            ? _indigo
+                            : done
+                                ? _indigo.withValues(alpha: 0.3)
+                                : const Color(0xFFE8E8F0),
+                        borderRadius: BorderRadius.circular(4),
                       ),
+                    );
+                  }),
+                ),
+              ),
+
+              // ── Pages ────────────────────────────────────────────────────
+              Expanded(
+                child: PageView.builder(
+                  controller: _pageController,
+                  physics: const ClampingScrollPhysics(),
+                  onPageChanged: (i) {
+                    setState(() => _currentPage = i);
+                    _animateIn();
+                  },
+                  itemCount: _totalPages,
+                  itemBuilder: (_, i) => i == _infoPages
+                      ? _buildProfilePage(hasProfile)
+                      : _buildInfoPage(i),
+                ),
+              ),
+
+              // ── Action button ─────────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    decoration: BoxDecoration(
+                      color: btnColor,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: btnColor.withValues(alpha: 0.3),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-
-                    // ── PageView ──
-                    Expanded(
-                      child: PageView.builder(
-                        controller: _controller,
-                        onPageChanged: (index) => setState(() => _currentPage = index),
-                        itemCount: _steps.length,
-                        itemBuilder: (context, index) {
-                          final step = _steps[index];
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 32),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Spacer(flex: 2),
-
-                                // ── Icon Circle ──
-                                Container(
-                                  width: 130,
-                                  height: 130,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Colors.white.withValues(alpha: 0.15),
-                                    border: Border.all(color: Colors.white.withValues(alpha: 0.3), width: 2),
-                                    boxShadow: [
-                                      BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 30, offset: const Offset(0, 10)),
-                                    ],
-                                  ),
-                                  child: Center(
-                                    child: Container(
-                                      width: 90,
-                                      height: 90,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.white.withValues(alpha: 0.25),
-                                      ),
-                                      child: Icon(step.icon, size: 44, color: Colors.white),
-                                    ),
-                                  ),
-                                ),
-
-                                const SizedBox(height: 48),
-
-                                // ── Title ──
-                                Text(
-                                  step.title,
-                                  style: GoogleFonts.tajawal(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.white, height: 1.3),
-                                  textAlign: TextAlign.center,
-                                ),
-
-                                const SizedBox(height: 20),
-
-                                // ── Description Card ──
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-                                  ),
-                                  child: Text(
-                                    step.description,
-                                    style: GoogleFonts.tajawal(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.9), height: 1.8),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-
-                                const Spacer(flex: 3),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    // ── Bottom: Dots + Next Button ──
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
-                      child: Column(
-                        children: [
-                          // ── Page Dots ──
-                          Row(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _next,
+                        borderRadius: BorderRadius.circular(16),
+                        child: Center(
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
-                            children: List.generate(_steps.length, (index) {
-                              final isActive = index == _currentPage;
-                              return AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
-                                margin: const EdgeInsets.symmetric(horizontal: 4),
-                                width: isActive ? 28 : 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.3),
-                                  borderRadius: BorderRadius.circular(4),
+                            children: [
+                              Text(
+                                isLast
+                                    ? (hasProfile ? 'حفظ والبدء' : 'البدء الآن')
+                                    : (_currentPage == _infoPages - 1 ? 'إعداد الحساب' : 'التالي'),
+                                style: GoogleFonts.tajawal(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
                                 ),
-                              );
-                            }),
-                          ),
-
-                          const SizedBox(height: 28),
-
-                          // ── Next / Start Button ──
-                          SizedBox(
-                            width: double.infinity,
-                            height: 56,
-                            child: ElevatedButton(
-                              onPressed: _nextPage,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: _steps[_currentPage].iconBg,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    _currentPage == _steps.length - 1 ? 'ابدأ الآن' : 'التالي',
-                                    style: GoogleFonts.tajawal(fontSize: 17, fontWeight: FontWeight.w900),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    _currentPage == _steps.length - 1 ? Icons.rocket_launch_rounded : Icons.arrow_back_rounded,
-                                    size: 20,
-                                  ),
-                                ],
-                              ),
-                            ),
+                              if (!isLast) ...[
+                                const SizedBox(width: 8),
+                                const Icon(Icons.arrow_back_ios_new_rounded, size: 16, color: Colors.white),
+                              ],
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -300,20 +294,256 @@ class _OnboardingScreenState extends State<OnboardingScreen> with TickerProvider
       ),
     );
   }
+
+  // ── Info page ─────────────────────────────────────────────────────────────
+  Widget _buildInfoPage(int index) {
+    final s = _slides[index];
+    return SlideTransition(
+      position: _slideAnim,
+      child: FadeTransition(
+        opacity: _fadeAnim,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Big Image illustration
+              Container(
+                width: double.infinity,
+                height: 250,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0xFFF1F5F9)),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Image.asset(
+                    s.imagePath,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 36),
+
+              // Title
+              Text(
+                s.title,
+                style: GoogleFonts.tajawal(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w900,
+                  color: _ink,
+                  height: 1.3,
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Body
+              Text(
+                s.body,
+                style: GoogleFonts.tajawal(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: _sub,
+                  height: 1.75,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Profile setup page ────────────────────────────────────────────────────
+  Widget _buildProfilePage(bool hasProfile) {
+    return SlideTransition(
+      position: _slideAnim,
+      child: FadeTransition(
+        opacity: _fadeAnim,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Title
+              Text(
+                'إعداد الملف الشخصي',
+                style: GoogleFonts.tajawal(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w900,
+                  color: _ink,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'أدخل اسمك أو لقبك واسم مقاولتك لتخصيص الحسابات والتقارير.',
+                style: GoogleFonts.tajawal(fontSize: 14, color: _sub, height: 1.5),
+              ),
+
+              const SizedBox(height: 28),
+
+              // Avatar picker
+              Center(
+                child: GestureDetector(
+                  onTap: _pickImage,
+                  child: Stack(
+                    alignment: Alignment.bottomLeft,
+                    children: [
+                      Container(
+                        width: 100,
+                        height: 100,
+                        decoration: BoxDecoration(
+                          color: _indigoSoft,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _imagePath != null ? _indigo : const Color(0xFFE2E8F0),
+                            width: 2.5,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(50),
+                          child: _imagePath != null
+                              ? Image.file(File(_imagePath!), fit: BoxFit.cover)
+                              : const Icon(Icons.person_outline_rounded, size: 48, color: _indigo),
+                        ),
+                      ),
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: _indigo,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 6),
+              Center(
+                child: Text(
+                  _imagePath != null ? 'تغيير الصورة' : 'إضافة صورة شخصية',
+                  style: GoogleFonts.tajawal(fontSize: 12, color: _sub),
+                ),
+              ),
+
+              const SizedBox(height: 28),
+
+              // Name field
+              _buildField(
+                controller: nameC,
+                label: 'اسمك أو لقبك',
+                hint: 'مثال: المعلم محمد',
+                icon: Icons.person_rounded,
+              ),
+
+              const SizedBox(height: 16),
+
+              // Workshop field
+              _buildField(
+                controller: workshopC,
+                label: 'اسم مقاولة الصباغة (اختياري)',
+                hint: 'مثال: مقاولة الألوان الراقية',
+                icon: Icons.business_rounded,
+              ),
+
+              const SizedBox(height: 16),
+
+              // Reassurance Privacy Badge
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.verified_user_rounded, color: Color(0xFF059669), size: 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'معلوماتك آمنة تماماً ومحفوظة فالهاتف. لا نشاركها مع أحد.',
+                        style: GoogleFonts.tajawal(
+                          fontSize: 11,
+                          color: const Color(0xFF047857),
+                          fontWeight: FontWeight.w700,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.tajawal(fontSize: 13, fontWeight: FontWeight.w800, color: _ink),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          onChanged: (_) => setState(() {}),
+          style: GoogleFonts.tajawal(fontWeight: FontWeight.w700, color: _ink),
+          cursorColor: _indigo,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: GoogleFonts.tajawal(color: _sub.withValues(alpha: 0.5), fontSize: 13),
+            prefixIcon: Icon(icon, size: 20, color: _sub),
+            filled: true,
+            fillColor: _bg,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: _indigo, width: 2),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _OnboardingStep {
-  final IconData icon;
-  final String title;
-  final String description;
-  final List<Color> gradient;
-  final Color iconBg;
+// ── Data Model ─────────────────────────────────────────────────────────────
 
-  const _OnboardingStep({
-    required this.icon,
+class _Slide {
+  final String imagePath;
+  final String title;
+  final String body;
+
+  const _Slide({
+    required this.imagePath,
     required this.title,
-    required this.description,
-    required this.gradient,
-    required this.iconBg,
+    required this.body,
   });
 }

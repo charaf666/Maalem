@@ -13,11 +13,31 @@ const _ink = Color(0xFF14142B);
 const _sub = Color(0xFF6E7191);
 const _line = Color(0xFFEFF0F6);
 
-class ChantiersScreen extends ConsumerWidget {
+class ChantiersScreen extends ConsumerStatefulWidget {
   const ChantiersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChantiersScreen> createState() => _ChantiersScreenState();
+}
+
+class _ChantierFilter {
+  final String label;
+  final WorkshopStatus? status;
+  _ChantierFilter(this.label, this.status);
+}
+
+class _ChantiersScreenState extends ConsumerState<ChantiersScreen> {
+  WorkshopStatus? _selectedStatus = WorkshopStatus.active;
+
+  final List<_ChantierFilter> _filters = [
+    _ChantierFilter('نشطة', WorkshopStatus.active),
+    _ChantierFilter('معلقة', WorkshopStatus.paused),
+    _ChantierFilter('منتهية', WorkshopStatus.finished),
+    _ChantierFilter('الكل', null),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
     final workshopsAsync = ref.watch(workshopsListProvider);
 
     return Scaffold(
@@ -41,36 +61,120 @@ class ChantiersScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  Material(
-                    color: AppColors.primaryIndigo,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      onTap: () => _showAddWorkshopSheet(context, ref),
-                      borderRadius: BorderRadius.circular(14),
-                      child: const SizedBox(
-                        width: 48, height: 48,
-                        child: Icon(Icons.add_rounded, color: Colors.white, size: 24),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
 
             const SizedBox(height: 20),
 
+            // ── Status Filter Bar ──
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                children: _filters.map((f) {
+                  final isSelected = _selectedStatus == f.status;
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: ChoiceChip(
+                      label: Text(f.label),
+                      selected: isSelected,
+                      onSelected: (val) => setState(() => _selectedStatus = f.status),
+                      labelStyle: GoogleFonts.tajawal(fontWeight: FontWeight.w800, fontSize: 12, color: isSelected ? Colors.white : _sub),
+                      selectedColor: AppColors.primaryIndigo,
+                      backgroundColor: Colors.white,
+                      checkmarkColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: isSelected ? AppColors.primaryIndigo : _line)),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
             // ── Workshops List ──
             Expanded(
               child: workshopsAsync.when(
-                data: (workshops) => workshops.isEmpty
-                    ? _buildEmptyState(context, ref)
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 120),
-                        itemCount: workshops.length,
-                        itemBuilder: (context, index) => _WorkshopCard(workshop: workshops[index]),
-                      ),
+                data: (workshops) {
+                  if (workshops.isEmpty) {
+                    return _buildInitialEmptyState(context, ref);
+                  }
+
+                  final filtered = _selectedStatus == null 
+                      ? workshops 
+                      : workshops.where((w) => w.status == _selectedStatus).toList();
+
+                  if (filtered.isEmpty) {
+                    return _buildFilteredEmptyState();
+                  }
+                  
+                  return ListView.builder(
+                    padding: EdgeInsets.fromLTRB(24, 0, 24, MediaQuery.of(context).padding.bottom + 90),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) => _WorkshopCard(workshop: filtered[index]),
+                  );
+                },
                 loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primaryIndigo)),
                 error: (e, s) => Center(child: Text('خطأ: $e')),
+              ),
+            ),
+          ],
+        ),
+      ),
+      floatingActionButton: (workshopsAsync.value?.isNotEmpty ?? false)
+        ? Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).padding.bottom + 82,
+            ),
+            child: FloatingActionButton(
+              onPressed: () => _showAddWorkshopSheet(context, ref),
+              backgroundColor: AppColors.primaryIndigo,
+              foregroundColor: Colors.white,
+              elevation: 4,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: const Icon(Icons.add_rounded, size: 28),
+            ),
+          )
+        : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+    );
+  }
+
+  Widget _buildInitialEmptyState(BuildContext context, WidgetRef ref) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72, height: 72,
+              decoration: BoxDecoration(color: _line, borderRadius: BorderRadius.circular(20)),
+              child: const Icon(Icons.business_center_rounded, size: 36, color: _sub),
+            ),
+            const SizedBox(height: 20),
+            Text('لا توجد ورشات عمل بعد', style: GoogleFonts.tajawal(fontSize: 20, fontWeight: FontWeight.w900, color: _ink)),
+            const SizedBox(height: 6),
+            Text('ابدأ بإضافة أول ورشة عمل لتتبع مصاريفها ومداخيلها وعمالها', style: GoogleFonts.tajawal(fontSize: 13, color: _sub), textAlign: TextAlign.center),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: () => _showAddWorkshopSheet(context, ref),
+                icon: const Icon(Icons.add_rounded, size: 22),
+                label: Text(
+                  'إضافة أول ورشة عمل',
+                  style: GoogleFonts.tajawal(fontWeight: FontWeight.w900, fontSize: 14),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryIndigo,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 0,
+                ),
               ),
             ),
           ],
@@ -79,7 +183,7 @@ class ChantiersScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, WidgetRef ref) {
+  Widget _buildFilteredEmptyState() {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -90,29 +194,9 @@ class ChantiersScreen extends ConsumerWidget {
             child: const Icon(Icons.business_center_rounded, size: 36, color: _sub),
           ),
           const SizedBox(height: 20),
-          Text('لا توجد ورشات بعد', style: GoogleFonts.tajawal(fontSize: 20, fontWeight: FontWeight.w900, color: _ink)),
+          Text('لا توجد ورشات بهذا النوع', style: GoogleFonts.tajawal(fontSize: 20, fontWeight: FontWeight.w900, color: _ink)),
           const SizedBox(height: 6),
-          Text('ابدأ بإضافة أول ورشة عمل', style: GoogleFonts.tajawal(fontSize: 13, color: _sub)),
-          const SizedBox(height: 24),
-          Material(
-            color: AppColors.primaryIndigo,
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              onTap: () => _showAddWorkshopSheet(context, ref),
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.add_rounded, color: Colors.white, size: 20),
-                    const SizedBox(width: 10),
-                    Text('إضافة ورشة عمل', style: GoogleFonts.tajawal(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 14)),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          Text('جرب تغيير نوع الفلترة فـ الأعلى', style: GoogleFonts.tajawal(fontSize: 13, color: _sub)),
         ],
       ),
     );
@@ -122,7 +206,7 @@ class ChantiersScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      useRootNavigator: true, // Cover the floating dock
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => const AddWorkshopSheet(),
     );
@@ -136,7 +220,13 @@ class _WorkshopCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final workersAsync = ref.watch(workshopWorkersProvider(workshop.id));
+    final expensesAsync = ref.watch(workshopExpensesProvider(workshop.id));
+    final paymentsAsync = ref.watch(workshopPaymentsProvider(workshop.id));
+
+    final double totalExpenses = expensesAsync.value?.fold<double>(0.0, (s, e) => s + e.price) ?? 0.0;
+    final double totalPayments = paymentsAsync.value?.fold<double>(0.0, (s, p) => s + p.amountReceived) ?? 0.0;
+    final double net = totalPayments - totalExpenses;
+    final isPos = net >= 0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -203,47 +293,116 @@ class _WorkshopCard extends ConsumerWidget {
               // Bottom row: stats + arrow
               Row(
                 children: [
-                  // Workers count
+                  // 1. Total Income
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE6F4EA), // Light Green
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.arrow_downward_rounded, size: 14, color: Color(0xFF137333)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${totalPayments.toStringAsFixed(0)} د',
+                                style: GoogleFonts.tajawal(fontSize: 13, fontWeight: FontWeight.w900, color: const Color(0xFF137333)),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text('مقبوض', style: GoogleFonts.tajawal(fontSize: 9, fontWeight: FontWeight.w600, color: _sub)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 2. Total Expenses
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFCE8E6), // Light Red
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.arrow_upward_rounded, size: 14, color: Color(0xFFC5221F)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${totalExpenses.toStringAsFixed(0)} د',
+                                style: GoogleFonts.tajawal(fontSize: 13, fontWeight: FontWeight.w900, color: const Color(0xFFC5221F)),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text('مصاريف', style: GoogleFonts.tajawal(fontSize: 9, fontWeight: FontWeight.w600, color: _sub)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 3. Net Balance
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: isPos ? const Color(0xFFE6F4EA) : const Color(0xFFFCE8E6),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            isPos ? Icons.account_balance_wallet_rounded : Icons.warning_amber_rounded,
+                            size: 14,
+                            color: isPos ? const Color(0xFF137333) : const Color(0xFFC5221F),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${net.abs().toStringAsFixed(0)} د',
+                                style: GoogleFonts.tajawal(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  color: isPos ? const Color(0xFF137333) : const Color(0xFFC5221F),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text('الصافي', style: GoogleFonts.tajawal(fontSize: 9, fontWeight: FontWeight.w600, color: _sub)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(width: 4),
+
                   Container(
                     width: 32, height: 32,
-                    decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(8)),
-                    child: const Icon(Icons.groups_rounded, size: 16, color: _sub),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        workersAsync.when(data: (w) => '${w.length}', loading: () => '...', error: (e, s) => '0'),
-                        style: GoogleFonts.tajawal(fontSize: 15, fontWeight: FontWeight.w900, color: _ink),
-                      ),
-                      Text('عامل مسجّل', style: GoogleFonts.tajawal(fontSize: 10, fontWeight: FontWeight.w600, color: _sub)),
-                    ],
-                  ),
-
-                  const SizedBox(width: 28),
-
-                  // Status
-                  Container(
-                    width: 32, height: 32,
-                    decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(8)),
-                    child: const Icon(Icons.timeline_rounded, size: 16, color: _sub),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('متواصل', style: GoogleFonts.tajawal(fontSize: 15, fontWeight: FontWeight.w900, color: _ink)),
-                      Text('الحالة', style: GoogleFonts.tajawal(fontSize: 10, fontWeight: FontWeight.w600, color: _sub)),
-                    ],
-                  ),
-
-                  const Spacer(),
-
-                  Container(
-                    width: 36, height: 36,
                     decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(10)),
-                    child: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: _sub.withValues(alpha: 0.5)),
+                    child: Icon(Icons.arrow_forward_ios_rounded, size: 12, color: _sub.withValues(alpha: 0.5)),
                   ),
                 ],
               ),
@@ -259,14 +418,34 @@ class _WorkshopCard extends ConsumerWidget {
       icon: Icon(Icons.more_vert_rounded, color: _sub.withValues(alpha: 0.5), size: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (value) async {
-        if (value == 'edit') {
-          _showEditWorkshopSheet(context, ref);
-        } else if (value == 'delete') {
-          _showDeleteDialog(context, ref);
+        final notifier = ref.read(workshopsListProvider.notifier);
+        switch (value) {
+          case 'edit':
+            _showEditWorkshopSheet(context, ref);
+            break;
+          case 'pause':
+            await notifier.updateStatus(workshop.id, WorkshopStatus.paused);
+            break;
+          case 'finish':
+            await notifier.updateStatus(workshop.id, WorkshopStatus.finished);
+            break;
+          case 'resume':
+            await notifier.updateStatus(workshop.id, WorkshopStatus.active);
+            break;
+          case 'delete':
+            _showDeleteDialog(context, ref);
+            break;
         }
       },
       itemBuilder: (ctx) => [
         PopupMenuItem(value: 'edit', child: _PopupItem(icon: Icons.edit_rounded, text: 'تعديل', color: AppColors.primaryIndigo)),
+        if (workshop.status == WorkshopStatus.active)
+          PopupMenuItem(value: 'pause', child: _PopupItem(icon: Icons.pause_circle_outline_rounded, text: 'تعليق', color: AppColors.paused)),
+        if (workshop.status != WorkshopStatus.finished)
+          PopupMenuItem(value: 'finish', child: _PopupItem(icon: Icons.check_circle_outline_rounded, text: 'إنهاء', color: AppColors.success)),
+        if (workshop.status != WorkshopStatus.active)
+          PopupMenuItem(value: 'resume', child: _PopupItem(icon: Icons.play_circle_outline_rounded, text: 'استئناف', color: AppColors.success)),
+        const PopupMenuDivider(),
         PopupMenuItem(value: 'delete', child: _PopupItem(icon: Icons.delete_rounded, text: 'حذف', color: AppColors.danger)),
       ],
     );

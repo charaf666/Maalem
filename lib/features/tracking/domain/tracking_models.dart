@@ -152,6 +152,7 @@ class PayoutSummary {
   final double totalDaysWorked;
   final double totalWageEarned;
   final double totalAdvances;
+  final double previousDebt;
   final double netPayout;
 
   PayoutSummary({
@@ -161,6 +162,7 @@ class PayoutSummary {
     required this.totalDaysWorked,
     required this.totalWageEarned,
     required this.totalAdvances,
+    this.previousDebt = 0.0,
     required this.netPayout,
   });
 }

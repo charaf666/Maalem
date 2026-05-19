@@ -6,6 +6,7 @@ import 'package:maalem/core/theme/app_theme.dart';
 import 'package:maalem/core/providers/app_providers.dart';
 import 'package:maalem/features/chantiers/domain/chantier.dart';
 import 'package:maalem/features/workers/domain/worker.dart';
+import 'package:maalem/features/tracking/domain/tracking_models.dart';
 import 'package:intl/intl.dart';
 
 class DailyTrackingScreen extends ConsumerWidget {
@@ -18,6 +19,7 @@ class DailyTrackingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final workersAsync = ref.watch(workshopWorkersProvider(workshopId));
     final attendanceAsync = ref.watch(attendanceForDateProvider((workshopId: workshopId, date: date)));
+    final advancesAsync = ref.watch(advancesForDateProvider((workshopId: workshopId, date: date)));
     final workshopsAsync = ref.watch(workshopsListProvider);
     
     final workshop = workshopsAsync.value?.firstWhere((w) => w.id == workshopId, orElse: () => Workshop(title: 'الورشة'));
@@ -29,7 +31,7 @@ class DailyTrackingScreen extends ConsumerWidget {
           _buildHeader(context, workshop, date),
           _buildStats(workersAsync, attendanceAsync),
           _buildFilters(),
-          _buildWorkersList(workersAsync, attendanceAsync),
+          _buildWorkersList(workersAsync, attendanceAsync, advancesAsync),
         ],
       ),
       floatingActionButton: _buildQuickActions(context, ref, workersAsync.value ?? []),
@@ -103,7 +105,7 @@ class DailyTrackingScreen extends ConsumerWidget {
             const SizedBox(width: 16),
             _StatCard(
               label: 'حاضرون اليوم',
-              value: attendance.when(data: (a) => a.where((at) => at.isPresent).length.toString(), loading: () => '...', error: (_, _) => '0'),
+              value: attendance.when(data: (a) => a.where((at) => at.status > 0).length.toString(), loading: () => '...', error: (_, _) => '0'),
               icon: Icons.check_circle_rounded,
               color: AppColors.success,
             ),
@@ -120,7 +122,7 @@ class DailyTrackingScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildWorkersList(AsyncValue<List<Worker>> workers, AsyncValue<List<dynamic>> attendance) {
+  Widget _buildWorkersList(AsyncValue<List<Worker>> workers, AsyncValue<List<Attendance>> attendance, AsyncValue<List<Advance>> advances) {
     return workers.when(
       data: (workerList) => SliverPadding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
@@ -128,8 +130,9 @@ class DailyTrackingScreen extends ConsumerWidget {
           delegate: SliverChildBuilderDelegate(
             (context, index) {
               final worker = workerList[index];
-              final att = attendance.value?.firstWhere((a) => a.workerId == worker.id, orElse: () => null);
-              return _WorkerAttendanceTile(worker: worker, attendance: att, date: date, workshopId: workshopId);
+              final att = attendance.value?.firstWhere((a) => a.workerId == worker.id, orElse: () => Attendance(workerId: worker.id, workshopId: workshopId, date: date, status: 0.0));
+              final adv = advances.value?.firstWhere((a) => a.workerId == worker.id, orElse: () => Advance(workerId: worker.id, workshopId: workshopId, date: date, amount: 0.0));
+              return _WorkerAttendanceTile(worker: worker, attendance: att, advance: adv, date: date, workshopId: workshopId);
             },
             childCount: workerList.length,
           ),
@@ -141,16 +144,26 @@ class DailyTrackingScreen extends ConsumerWidget {
   }
 
   Widget _buildQuickActions(BuildContext context, WidgetRef ref, List<Worker> workers) {
+    final bool isEmpty = workers.isEmpty;
     return FloatingActionButton.extended(
-      onPressed: () async {
-        await ref.read(attendanceForDateProvider((workshopId: workshopId, date: date)).notifier).markAllPresent(workers);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تسجيل حضور جميع العمال')));
-        }
-      },
-      icon: const Icon(Icons.done_all_rounded, color: Colors.white),
-      label: Text('تحضير الكل', style: GoogleFonts.tajawal(fontWeight: FontWeight.w800, color: Colors.white)),
-      backgroundColor: AppColors.accentAmber,
+      onPressed: isEmpty
+          ? null
+          : () async {
+              await ref.read(attendanceForDateProvider((workshopId: workshopId, date: date)).notifier).markAllPresent(workers);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تسجيل حضور جميع العمال')));
+              }
+            },
+      icon: Icon(Icons.done_all_rounded, color: Colors.white.withValues(alpha: isEmpty ? 0.4 : 1.0)),
+      label: Text(
+        'تحضير الكل',
+        style: GoogleFonts.tajawal(
+          fontWeight: FontWeight.w800,
+          color: Colors.white.withValues(alpha: isEmpty ? 0.4 : 1.0),
+        ),
+      ),
+      backgroundColor: AppColors.accentAmber.withValues(alpha: isEmpty ? 0.3 : 1.0),
+      elevation: isEmpty ? 0 : 4,
     );
   }
 }
@@ -244,15 +257,16 @@ class _FilterChip extends StatelessWidget {
 
 class _WorkerAttendanceTile extends ConsumerWidget {
   final Worker worker;
-  final dynamic attendance;
+  final Attendance? attendance;
+  final Advance? advance;
   final String date;
   final String workshopId;
 
-  const _WorkerAttendanceTile({required this.worker, required this.attendance, required this.date, required this.workshopId});
+  const _WorkerAttendanceTile({required this.worker, required this.attendance, required this.advance, required this.date, required this.workshopId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isPresent = attendance?.isPresent ?? false;
+    final isPresent = (attendance?.status ?? 0) > 0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -270,7 +284,7 @@ class _WorkerAttendanceTile extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(worker.name, style: GoogleFonts.tajawal(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                Text(worker.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.tajawal(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
                 Text(worker.rankLabel, style: GoogleFonts.tajawal(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
               ],
             ),
@@ -301,12 +315,9 @@ class _WorkerAttendanceTile extends ConsumerWidget {
   Widget _buildAttendanceToggle(BuildContext context, WidgetRef ref, bool isPresent) {
     return InkWell(
       onTap: () {
-        final newAttendance = (attendance ?? dynamic).copyWith(
-          workerId: worker.id,
-          workshopId: workshopId,
-          date: date,
-          isPresent: !isPresent,
-          wage: worker.defaultWage,
+        final att = attendance ?? Attendance(workerId: worker.id, workshopId: workshopId, date: date);
+        final newAttendance = att.copyWith(
+          status: isPresent ? 0.0 : 1.0,
         );
         ref.read(attendanceForDateProvider((workshopId: workshopId, date: date)).notifier).upsertAttendance(newAttendance);
         HapticFeedback.lightImpact();
@@ -325,19 +336,19 @@ class _WorkerAttendanceTile extends ConsumerWidget {
   }
 
   Widget _buildAdvanceButton(BuildContext context, WidgetRef ref) {
-    final advance = attendance?.advance ?? 0.0;
+    final amount = advance?.amount ?? 0.0;
     return InkWell(
       onTap: () => _showAdvancePicker(context, ref),
       child: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: advance > 0 ? AppColors.danger.withValues(alpha: 0.1) : AppColors.background,
+          color: amount > 0 ? AppColors.danger.withValues(alpha: 0.1) : AppColors.background,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           children: [
-            Icon(Icons.payments_rounded, size: 18, color: advance > 0 ? AppColors.danger : AppColors.textSecondary),
-            if (advance > 0) Text(advance.toStringAsFixed(0), style: GoogleFonts.tajawal(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.danger)),
+            Icon(Icons.payments_rounded, size: 18, color: amount > 0 ? AppColors.danger : AppColors.textSecondary),
+            if (amount > 0) Text(amount.toStringAsFixed(0), style: GoogleFonts.tajawal(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.danger)),
           ],
         ),
       ),
@@ -345,22 +356,22 @@ class _WorkerAttendanceTile extends ConsumerWidget {
   }
 
   void _showAdvancePicker(BuildContext context, WidgetRef ref) {
-    // Basic number picker for advance
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (ctx) => _AdvanceInputSheet(
-        initialValue: attendance?.advance ?? 0.0,
+        initialValue: advance?.amount ?? 0.0,
         onSubmitted: (val) {
-          final newAttendance = (attendance ?? dynamic).copyWith(
+          final adv = advance ?? Advance(workerId: worker.id, workshopId: workshopId, date: date, amount: val);
+          final newAdvance = Advance(
+            id: adv.id,
             workerId: worker.id,
             workshopId: workshopId,
             date: date,
-            isPresent: true, // Auto mark present if giving advance
-            wage: worker.defaultWage,
-            advance: val,
+            amount: val,
           );
-          ref.read(attendanceForDateProvider((workshopId: workshopId, date: date)).notifier).upsertAttendance(newAttendance);
+          ref.read(advancesForDateProvider((workshopId: workshopId, date: date)).notifier).upsertAdvance(newAdvance);
         },
       ),
     );
@@ -395,18 +406,20 @@ class _AdvanceInputSheetState extends State<_AdvanceInputSheet> {
         children: [
           Text('تسجيل تسبيق مالي', style: GoogleFonts.tajawal(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.textPrimary)),
           const SizedBox(height: 20),
-          TextField(
-            controller: _controller,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: 'أدخل المبلغ بالدرهم',
-              filled: true,
-              fillColor: AppColors.background,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-              prefixIcon: const Icon(Icons.payments_rounded, color: AppColors.primaryIndigo),
+            TextField(
+              controller: _controller,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                hintText: 'أدخل المبلغ بالدرهم',
+                filled: true,
+                fillColor: AppColors.background,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                prefixIcon: const Icon(Icons.payments_rounded, color: AppColors.primaryIndigo),
+              ),
             ),
-          ),
           const SizedBox(height: 20),
           ElevatedButton(
             onPressed: () {

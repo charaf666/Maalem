@@ -121,8 +121,40 @@ class TrackingDao {
   }
 
   // Settlement
-  Future<void> insertSettlement(Settlement settlement) async {
-    await _db.insert('settlements', settlement.toMap());
+  Future<void> upsertSettlement(Settlement settlement) async {
+    // Check if settlement already exists for this week (startDate matches approximately, or just by date string logic).
+    // We can check if a settlement exists within the same week. A simple way is to check by worker, workshop, and the exact settlement date (or within 6 days).
+    // Actually, to keep it simple, we'll check if there is a settlement for the exact same worker, workshop, and date > startDate of the week.
+    // Wait, the UI only passes the exact same DateTime.now() if it's the exact same click. If they click later, it's a new date.
+    // Let's check if there is a settlement within the last 5 days for this worker/workshop to consider it a duplicate for the same week.
+    // Or better, we can query by `settlement_date >= ?` where ? is the start of the week.
+    final startOfWeek = settlement.settlementDate.subtract(Duration(days: settlement.settlementDate.weekday - 1));
+    final startOfWeekStr = startOfWeek.toIso8601String().substring(0, 10);
+    
+    final existing = await _db.rawQuery(
+      'SELECT * FROM settlements WHERE worker_id = ? AND workshop_id = ? AND settlement_date >= ?',
+      [settlement.workerId, settlement.workshopId, startOfWeekStr],
+    );
+
+    if (existing.isNotEmpty) {
+      await _db.update(
+        'settlements',
+        settlement.toMap(),
+        where: 'id = ?',
+        whereArgs: [existing.first['id']],
+      );
+    } else {
+      await _db.insert('settlements', settlement.toMap());
+    }
+  }
+
+  Future<Settlement?> getLastSettlementBefore(String workerId, String workshopId, String beforeDate) async {
+    final maps = await _db.rawQuery(
+      'SELECT * FROM settlements WHERE worker_id = ? AND workshop_id = ? AND settlement_date < ? ORDER BY settlement_date DESC LIMIT 1',
+      [workerId, workshopId, beforeDate],
+    );
+    if (maps.isEmpty) return null;
+    return Settlement.fromMap(maps.first);
   }
 
   Future<Settlement?> getLastSettlement(String workerId, String workshopId) async {
@@ -175,7 +207,14 @@ class TrackingDao {
     );
     final totalAdvances = (advanceResult.first['total_advances'] as num).toDouble();
 
-    final netPayout = totalWageEarned - totalAdvances;
+    // Check for previous debt (negative netAmount from the last settlement before this week)
+    double previousDebt = 0.0;
+    final lastSettlement = await getLastSettlementBefore(worker.id, workshopId, startDate);
+    if (lastSettlement != null && lastSettlement.netAmount < 0) {
+      previousDebt = lastSettlement.netAmount.abs();
+    }
+
+    final netPayout = totalWageEarned - totalAdvances - previousDebt;
 
     return PayoutSummary(
       workerId: worker.id,
@@ -184,6 +223,7 @@ class TrackingDao {
       totalDaysWorked: totalDaysWorked,
       totalWageEarned: totalWageEarned,
       totalAdvances: totalAdvances,
+      previousDebt: previousDebt,
       netPayout: netPayout,
     );
   }

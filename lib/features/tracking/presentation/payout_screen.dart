@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:maalem/core/theme/app_theme.dart';
 import 'package:maalem/core/providers/app_providers.dart';
+import 'package:maalem/features/recent_activity/data/recent_activity_provider.dart';
 import 'package:maalem/features/tracking/domain/tracking_models.dart';
 
 class PayoutScreen extends ConsumerStatefulWidget {
@@ -82,9 +83,16 @@ class _PayoutScreenState extends ConsumerState<PayoutScreen> {
             workerId: payout.workerId, workshopId: widget.workshopId, settlementDate: DateTime.now(),
             totalWage: payout.totalWageEarned, totalAdvances: payout.totalAdvances, netAmount: payout.netPayout,
           );
-          await trackingDao.insertSettlement(settlement);
+          await trackingDao.upsertSettlement(settlement);
         }
       }
+      
+      ref.read(recentActivityProvider.notifier).addLog(
+        message: 'تمت تصفية حسابات العمال بنجاح (الخلاص)',
+        icon: Icons.price_check_rounded,
+        color: const Color(0xFF10B981),
+      );
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت التصفية بنجاح ✅'), backgroundColor: AppColors.success));
         Navigator.pop(context);

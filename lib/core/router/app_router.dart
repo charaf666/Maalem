@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:maalem/core/widgets/main_scaffold.dart';
+import 'package:maalem/features/security/presentation/auth_wrapper.dart';
+import 'package:maalem/features/security/presentation/security_settings_screen.dart';
 import 'package:maalem/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:maalem/features/workers/presentation/workers_screen.dart';
 import 'package:maalem/features/workers/presentation/worker_profile_screen.dart';
@@ -11,6 +12,9 @@ import 'package:maalem/features/tracking/presentation/payout_screen.dart';
 import 'package:maalem/features/tracking/presentation/global_tracking_screen.dart';
 import 'package:maalem/features/tracking/presentation/weekly_ledger_screen.dart';
 import 'package:maalem/features/settings/presentation/settings_screen.dart';
+import 'package:maalem/features/settings/presentation/settlement_cycle_screen.dart';
+import 'package:maalem/features/backup/presentation/backup_restore_screen.dart';
+import 'package:maalem/features/profile/presentation/profile_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maalem/features/dashboard/presentation/reports_screen.dart';
 
@@ -34,8 +38,16 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
       parentNavigatorKey: rootNavigatorKey,
       builder: (context, state) {
         final extras = state.extra as Map<String, dynamic>?;
+        final worker = extras?['worker'];
+        if (worker == null) {
+          return const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(color: Colors.indigo),
+            ),
+          );
+        }
         return WorkerProfileScreen(
-          worker: extras?['worker'],
+          worker: worker,
           avatarColor: extras?['avatarColor'] ?? Colors.blue,
         );
       },
@@ -61,9 +73,15 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
       ),
     ),
 
+    GoRoute(
+      path: '/security',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const SecuritySettingsScreen(),
+    ),
+
     ShellRoute(
       navigatorKey: shellNavigatorKey,
-      builder: (context, state, child) => MainScaffold(child: child),
+      builder: (context, state, child) => AuthWrapper(child: child),
       routes: [
         GoRoute(
           path: '/',
@@ -84,6 +102,18 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(
           path: '/settings',
           pageBuilder: (context, state) => const NoTransitionPage(child: SettingsScreen()),
+        ),
+        GoRoute(
+          path: '/settlement-cycle',
+          pageBuilder: (context, state) => const NoTransitionPage(child: SettlementCycleScreen()),
+        ),
+        GoRoute(
+          path: '/backup-restore',
+          pageBuilder: (context, state) => const NoTransitionPage(child: BackupRestoreScreen()),
+        ),
+        GoRoute(
+          path: '/profile',
+          pageBuilder: (context, state) => const NoTransitionPage(child: ProfileScreen()),
         ),
         GoRoute(
           path: '/reports',

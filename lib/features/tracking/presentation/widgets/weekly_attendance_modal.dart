@@ -67,13 +67,19 @@ class _WeeklyAttendanceModalState
       endDate:    endDate,
     )));
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.90,
-      decoration: const BoxDecoration(
-        color: _white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(children: [
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 600,
+          maxHeight: MediaQuery.of(context).size.height * 0.90,
+        ),
+        child: Container(
+          height: MediaQuery.of(context).size.height * 0.90,
+          decoration: const BoxDecoration(
+            color: _white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(children: [
         // ── Drag handle ────────────────────────────────────────────────────
         Center(
           child: Container(
@@ -143,12 +149,15 @@ class _WeeklyAttendanceModalState
           onTap: () async {
             setState(() => _isCalculating = true);
             await Future.delayed(const Duration(milliseconds: 400));
-            if (!mounted) return;
+            if (!context.mounted) return;
             setState(() => _isCalculating = false);
-            final ctx = context;
-            Navigator.pop(ctx);
+            
+            Navigator.pop(context);
+            
+            // We use the same context to show the next modal, but we must check mounted again
+            if (!context.mounted) return;
             showModalBottomSheet(
-              context: ctx,
+              context: context,
               isScrollControlled: true,
               backgroundColor: Colors.transparent,
               useRootNavigator: true,
@@ -161,6 +170,8 @@ class _WeeklyAttendanceModalState
           },
         ),
       ]),
+        ),
+      ),
     );
   }
 }
@@ -187,41 +198,61 @@ class _SyncTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── Fixed left: day column ─────────────────────────────────────────
-        Column(
-          children: [
-            // Corner header cell
-            _DayHeaderCell(),
-            // Day label cells
-            ...weekDates.map((d) => _DayCell(dateStr: d)),
-          ],
-        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth;
+        final remainingWidth = availableWidth - _dayColW;
+        final numWorkers = workers.length;
 
-        // ── Scrollable right: worker names + data (one scroll) ─────────────
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        // Calculate dynamic worker column width
+        // If columns don't fill the screen, we expand them.
+        double colW = _workerColW;
+        if (numWorkers > 0) {
+          double idealW = remainingWidth / numWorkers;
+          if (idealW > _workerColW) {
+            colW = idealW;
+          }
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Fixed left: day column ─────────────────────────────────────────
+            Column(
               children: [
-                // Worker names header row
-                _WorkerNamesRow(workers: workers),
-                // Data rows — one per day
-                ...weekDates.map((dateStr) => _WorkerDataRow(
-                  workers:    workers,
-                  dateStr:    dateStr,
-                  attData:    attData,
-                  advData:    advData,
-                  workshopId: workshopId,
-                )),
+                // Corner header cell
+                _DayHeaderCell(),
+                // Day label cells
+                ...weekDates.map((d) => _DayCell(dateStr: d)),
               ],
             ),
-          ),
-        ),
-      ],
+
+            // ── Scrollable right: worker names + data (one scroll) ─────────────
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Worker names header row
+                    _WorkerNamesRow(workers: workers, workerColW: colW),
+                    // Data rows — one per day
+                    ...weekDates.map((dateStr) => _WorkerDataRow(
+                      workers:    workers,
+                      dateStr:    dateStr,
+                      attData:    attData,
+                      advData:    advData,
+                      workshopId: workshopId,
+                      workerColW: colW,
+                    )),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -310,7 +341,8 @@ class _DayCell extends StatelessWidget {
 // ─── Worker names header row ──────────────────────────────────────────────────
 class _WorkerNamesRow extends StatelessWidget {
   final List<Worker> workers;
-  const _WorkerNamesRow({required this.workers});
+  final double workerColW;
+  const _WorkerNamesRow({required this.workers, required this.workerColW});
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +363,7 @@ class _WorkerNamesRow extends StatelessWidget {
           final w     = e.value;
           final color = colors[e.key % colors.length];
           return Container(
-            width: _workerColW,
+            width: workerColW,
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: _line, width: 1)),
             ),
@@ -372,6 +404,7 @@ class _WorkerDataRow extends StatelessWidget {
   final Map<String, List<Attendance>> attData;
   final Map<String, List<Advance>>    advData;
   final String                     workshopId;
+  final double                     workerColW;
 
   const _WorkerDataRow({
     required this.workers,
@@ -379,6 +412,7 @@ class _WorkerDataRow extends StatelessWidget {
     required this.attData,
     required this.advData,
     required this.workshopId,
+    required this.workerColW,
   });
 
   @override
@@ -410,7 +444,7 @@ class _WorkerDataRow extends StatelessWidget {
           final earned = att.status * wage;
 
           return Container(
-            width: _workerColW,
+            width: workerColW,
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: _line, width: 1)),
             ),
@@ -436,31 +470,34 @@ class _Cell extends StatelessWidget {
                 color: Colors.black26, fontSize: 14, fontWeight: FontWeight.w600)),
       );
     }
-    return Center(
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (earned > 0)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(8),
+    return SizedBox.expand(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (earned > 0)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981).withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(earned.toStringAsFixed(0),
+                  style: GoogleFonts.tajawal(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: const Color(0xFF10B981))),
             ),
-            child: Text(earned.toStringAsFixed(0),
-                style: GoogleFonts.tajawal(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    color: const Color(0xFF10B981))),
-          ),
-        if (advance > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Text('- ${advance.toStringAsFixed(0)}',
-                style: GoogleFonts.tajawal(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFFEF4444))),
-          ),
-      ]),
+          if (advance > 0)
+            Positioned(
+              bottom: 4,
+              child: Text('- ${advance.toStringAsFixed(0)}',
+                  style: GoogleFonts.tajawal(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFFEF4444))),
+            ),
+        ],
+      ),
     );
   }
 }

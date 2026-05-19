@@ -248,7 +248,7 @@ class _SummaryTab extends ConsumerWidget {
               const SizedBox(height: 12),
               summaryA.when(
                 loading: () => const _Shimmer(height: 220),
-                error: (_, __) => const SizedBox.shrink(),
+                error: (_, _) => const SizedBox.shrink(),
                 data: (s) => _BarChartCard(s: s),
               ),
               const SizedBox(height: 24),
@@ -451,26 +451,11 @@ class _BarChartCard extends StatelessWidget {
                 getDrawingHorizontalLine: (_) => FlLine(color: _line, strokeWidth: 1),
               ),
               borderData: FlBorderData(show: false),
-              titlesData: FlTitlesData(
-                leftTitles:   const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles:  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                topTitles:    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    getTitlesWidget: (x, _) {
-                      if (x.toInt() < labels.length) {
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(labels[x.toInt()],
-                              style: GoogleFonts.tajawal(
-                                  fontSize: 11, fontWeight: FontWeight.w600, color: _sub)),
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    },
-                  ),
-                ),
+              titlesData: const FlTitlesData(
+                leftTitles:   AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                rightTitles:  AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles:    AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
               ),
               barGroups: List.generate(4, (i) => BarChartGroupData(
                 x: i,
@@ -478,7 +463,7 @@ class _BarChartCard extends StatelessWidget {
                   BarChartRodData(
                     toY: vals[i] <= 0 ? 0 : vals[i],
                     color: colors[i],
-                    width: 28,
+                    width: 22,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
                   ),
                 ],
@@ -487,7 +472,7 @@ class _BarChartCard extends StatelessWidget {
                 touchTooltipData: BarTouchTooltipData(
                   getTooltipColor: (_) => _ink,
                   getTooltipItem: (group, _, rod, rodIndex) => BarTooltipItem(
-                    '${rod.toY.toStringAsFixed(0)} د',
+                    '${labels[group.x.toInt()]}  ${rod.toY.toStringAsFixed(0)} د',
                     GoogleFonts.tajawal(color: _white, fontWeight: FontWeight.w800, fontSize: 12),
                   ),
                 ),
@@ -913,7 +898,7 @@ class _WorkerCardState extends State<_WorkerCard> with SingleTickerProviderState
               ),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(worker.name,
+                Text(worker.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.tajawal(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
                 const SizedBox(height: 2),
                 Text('${totalDays.toStringAsFixed(1)} يوم خدمة',
